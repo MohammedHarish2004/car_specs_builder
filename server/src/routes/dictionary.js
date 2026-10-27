@@ -1,0 +1,213 @@
+import { Router } from 'express';
+import { getDatabase } from '../db/database.js';
+
+const router = Router();
+
+// 1. Get dictionary filter options
+router.get('/filters', (req, res) => {
+  try {
+    const types = ['Exterior', 'Interior', 'Audio', 'Technical', 'N/A'];
+    res.json({
+      success: true,
+      filters: { types }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 2. Query dictionary items with search and filters (purely by option_code and option_value)
+router.get('/', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { search = '', optionType = '', limit = 500, offset = 0 } = req.query;
+
+    let query = `SELECT * FROM specification_dictionary WHERE 1=1`;
+    const params = [];
+
+    if (optionType && optionType !== 'All') {
+      query += ` AND option_type = ?`;
+      params.push(optionType);
+    }
+    if (search.trim()) {
+      const s = `%${search.trim()}%`;
+      query += ` AND (option_code LIKE ? OR option_value LIKE ? OR customer_description LIKE ?)`;
+      params.push(s, s, s);
+    }
+
+    // Count total matches
+    const countSql = query.replace('SELECT *', 'SELECT COUNT(*) as total');
+    const { total } = db.prepare(countSql).get(...params);
+
+    query += ` ORDER BY option_code ASC, option_value ASC LIMIT ? OFFSET ?`;
+    params.push(Number(limit) || 500, Number(offset) || 0);
+
+    const items = db.prepare(query).all(...params);
+
+    // Summary statistics
+    const stats = db.prepare(`
+      SELECT 
+        COUNT(*) as total,
+        SUM(CASE WHEN option_type = 'Exterior' THEN 1 ELSE 0 END) as exterior,
+        SUM(CASE WHEN option_type = 'Interior' THEN 1 ELSE 0 END) as interior,
+        SUM(CASE WHEN option_type = 'Audio' THEN 1 ELSE 0 END) as audio,
+        SUM(CASE WHEN option_type = 'Technical' THEN 1 ELSE 0 END) as technical,
+        SUM(CASE WHEN option_type = 'N/A' OR option_type IS NULL THEN 1 ELSE 0 END) as na
+      FROM specification_dictionary
+    `).get();
+
+    res.json({
+      success: true,
+      total,
+      stats,
+      items
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3. Create or upsert a dictionary rule (by option_code + option_value)
+router.post('/', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { option_code, option_value, customer_description, option_type = 'N/A' } = req.body;
+
+    if (!option_code || !option_value || !customer_description) {
+      return res.status(400).json({
+        success: false,
+        error: 'Option Code, Option Value, and Customer Description are all required.'
+      });
+    }
+
+    const optCode = String(option_code).trim().toUpperCase();
+    const optVal = String(option_value).trim();
+    const custDesc = String(customer_description).trim();
+    const optType = option_type || 'N/A';
+
+    const stmt = db.prepare(`
+      INSERT INTO specification_dictionary
+        (option_code, option_value, customer_description, option_type, updated_at)
+      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(option_code, option_value) DO UPDATE SET
+        customer_description = excluded.customer_description,
+        option_type = excluded.option_type,
+        updated_at = CURRENT_TIMESTAMP
+    `);
+
+    stmt.run(optCode, optVal, custDesc, optType);
+
+    const saved = db.prepare(`
+      SELECT * FROM specification_dictionary 
+      WHERE option_code = ? AND option_value = ?
+    `).get(optCode, optVal);
+
+    res.json({
+      success: true,
+      message: `Successfully saved dictionary rule for ${optCode} - ${optVal}.`,
+      item: saved
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 4. Update an existing dictionary rule by ID
+router.put('/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const { customer_description, option_type } = req.body;
+
+    const existing = db.prepare('SELECT * FROM specification_dictionary WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Dictionary rule not found.' });
+    }
+
+    const custDesc = customer_description !== undefined ? String(customer_description).trim() : existing.customer_description;
+    const optType = option_type !== undefined ? option_type : existing.option_type;
+
+    db.prepare(`
+      UPDATE specification_dictionary
+      SET customer_description = ?, option_type = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(custDesc, optType, id);
+
+    const updated = db.prepare('SELECT * FROM specification_dictionary WHERE id = ?').get(id);
+
+    res.json({
+      success: true,
+      message: 'Dictionary rule updated.',
+      item: updated
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 5. Delete a dictionary rule by ID
+router.delete('/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+
+    const existing = db.prepare('SELECT * FROM specification_dictionary WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, error: 'Dictionary rule not found.' });
+    }
+
+    db.prepare('DELETE FROM specification_dictionary WHERE id = ?').run(id);
+
+    res.json({
+      success: true,
+      message: `Deleted dictionary rule for ${existing.option_code} - ${existing.option_value}.`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 6. Propagate dictionary descriptions and types to all matching vehicles in model_specifications
+router.post('/sync-to-specifications', (req, res) => {
+  try {
+    const db = getDatabase();
+
+    const result = db.transaction(() => {
+      const updatedCount = db.prepare(`
+        UPDATE model_specifications
+        SET 
+          customer_description = (
+            SELECT d.customer_description 
+            FROM specification_dictionary d
+            WHERE d.option_code = model_specifications.option_code 
+              AND d.option_value = model_specifications.option_value
+          ),
+          option_type = (
+            SELECT d.option_type 
+            FROM specification_dictionary d
+            WHERE d.option_code = model_specifications.option_code 
+              AND d.option_value = model_specifications.option_value
+          ),
+          source = 'dictionary',
+          updated_at = CURRENT_TIMESTAMP
+        WHERE EXISTS (
+          SELECT 1 
+          FROM specification_dictionary d
+          WHERE d.option_code = model_specifications.option_code 
+            AND d.option_value = model_specifications.option_value
+        )
+      `).run();
+
+      return updatedCount.changes;
+    })();
+
+    res.json({
+      success: true,
+      message: `Propagated dictionary rules to ${result} vehicle specification records across all vehicles.`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+export default router;

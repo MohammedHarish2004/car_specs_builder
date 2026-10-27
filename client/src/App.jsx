@@ -25,6 +25,8 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [toasts, setToasts] = useState([]);
 
+  const [isFullScreen, setIsFullScreen] = useState(false);
+
   // Toast helper
   const showToast = ({ type = 'info', title = '', message = '' }) => {
     const id = Date.now() + Math.random().toString(36).substring(2, 5);
@@ -81,26 +83,30 @@ export default function App() {
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
-      {/* Sidebar */}
-      <Sidebar
-        activeTab={activeTab}
-        onTabChange={(tab) => setActiveTab(tab)}
-        stats={stats}
-      />
+      {/* Sidebar - hidden when full screen */}
+      {!isFullScreen && (
+        <Sidebar
+          activeTab={activeTab}
+          onTabChange={(tab) => setActiveTab(tab)}
+          stats={stats}
+        />
+      )}
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top Navbar */}
-        <Navbar
-          activeTitle={getPageTitle()}
-          onRefresh={fetchDashboardData}
-          isRefreshing={isRefreshing}
-          onQuickAction={(tab) => setActiveTab(tab)}
-        />
+        {/* Top Navbar - hidden when full screen */}
+        {!isFullScreen && (
+          <Navbar
+            activeTitle={getPageTitle()}
+            onRefresh={fetchDashboardData}
+            isRefreshing={isRefreshing}
+            onQuickAction={(tab) => setActiveTab(tab)}
+          />
+        )}
 
         {/* Page Container */}
-        <main className="flex-1 overflow-y-auto p-6 bg-slate-900/40">
-          <div className="max-w-7xl mx-auto">
+        <main className={`flex-1 overflow-y-auto bg-slate-900/40 ${isFullScreen ? 'p-3' : 'p-6'}`}>
+          <div className={isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}>
             {activeTab === 'dashboard' && (
               <Dashboard
                 stats={stats}
@@ -112,7 +118,11 @@ export default function App() {
             )}
 
             {activeTab === 'excel-import' && (
-              <ExcelImport onNavigate={(tab) => setActiveTab(tab)} />
+              <ExcelImport
+                onNavigate={(tab) => setActiveTab(tab)}
+                showToast={showToast}
+                onImportSuccess={fetchDashboardData}
+              />
             )}
 
             {activeTab === 'vehicles' && (
@@ -126,11 +136,18 @@ export default function App() {
               <ModelSpecMaster
                 selectedVehicle={selectedVehicle}
                 onNavigate={(tab) => setActiveTab(tab)}
+                showToast={showToast}
+                isFullScreen={isFullScreen}
+                onToggleFullScreen={() => setIsFullScreen(prev => !prev)}
               />
             )}
 
             {activeTab === 'dictionary' && (
-              <SpecDictionary />
+              <SpecDictionary
+                showToast={showToast}
+                isFullScreen={isFullScreen}
+                onToggleFullScreen={() => setIsFullScreen(prev => !prev)}
+              />
             )}
 
             {activeTab === 'color-images' && (
@@ -142,7 +159,9 @@ export default function App() {
             )}
 
             {activeTab === 'import-history' && (
-              <ImportHistory recentImports={recentImports} />
+              <ImportHistory
+                showToast={showToast}
+              />
             )}
 
             {activeTab === 'settings' && (

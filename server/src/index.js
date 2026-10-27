@@ -7,6 +7,9 @@ import { getDatabase } from './db/database.js';
 // Import routers
 import dashboardRouter from './routes/dashboard.js';
 import vehiclesRouter from './routes/vehicles.js';
+import excelRouter from './routes/excel.js';
+import specificationsRouter from './routes/specifications.js';
+import dictionaryRouter from './routes/dictionary.js';
 
 const app = express();
 
@@ -33,6 +36,9 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/vehicles', vehiclesRouter);
+app.use('/api/excel', excelRouter);
+app.use('/api/specifications', specificationsRouter);
+app.use('/api/dictionary', dictionaryRouter);
 
 // Error handler
 app.use((err, req, res, next) => {

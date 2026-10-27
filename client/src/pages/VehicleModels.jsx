@@ -158,17 +158,6 @@ export default function VehicleModels({ onSelectVehicle, showToast }) {
             ))}
           </select>
 
-          <select
-            value={selectedModel}
-            onChange={(e) => setSelectedModel(e.target.value)}
-            className="bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
-          >
-            <option value="">All Models</option>
-            {filters.models.map((m) => (
-              <option key={m} value={m}>{m}</option>
-            ))}
-          </select>
-
           <button
             onClick={fetchVehicles}
             className="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors"
@@ -186,8 +175,8 @@ export default function VehicleModels({ onSelectVehicle, showToast }) {
             <thead className="bg-slate-950/60 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="py-3.5 px-4">Material Code</th>
-                <th className="py-3.5 px-4">Model Code / Year</th>
-                <th className="py-3.5 px-4">Katashiki</th>
+                <th className="py-3.5 px-4">Katashiki (Vehicle Model)</th>
+                <th className="py-3.5 px-4">Model Year</th>
                 <th className="py-3.5 px-4">SFX Code</th>
                 <th className="py-3.5 px-4">Options & Specs</th>
                 <th className="py-3.5 px-4">Colour Renders</th>
@@ -217,12 +206,11 @@ export default function VehicleModels({ onSelectVehicle, showToast }) {
                     <td className="py-3.5 px-4 font-mono font-bold text-emerald-400">
                       {v.material_code}
                     </td>
-                    <td className="py-3.5 px-4">
-                      <div className="font-semibold text-slate-200">{v.model_code}</div>
-                      <div className="text-[11px] text-slate-400 font-mono">{v.model_year}</div>
+                    <td className="py-3.5 px-4 font-mono font-bold text-white text-xs">
+                      {v.katashiki || v.material_code}
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-slate-300">
-                      {v.katashiki || <span className="text-slate-600">—</span>}
+                    <td className="py-3.5 px-4 font-mono text-slate-300 text-xs">
+                      {v.model_year}
                     </td>
                     <td className="py-3.5 px-4 font-mono">
                       <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">

@@ -53,6 +53,67 @@ export const api = {
   updateVehicle: (id, data) => apiRequest(`/vehicles/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteVehicle: (id) => apiRequest(`/vehicles/${id}`, { method: 'DELETE' }),
 
+  // Excel Import & History
+  previewExcel: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return apiRequest('/excel/preview', { method: 'POST', body: formData });
+  },
+  validateExcel: (file, sheetName, mapping) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('sheetName', sheetName);
+    formData.append('mapping', JSON.stringify(mapping));
+    return apiRequest('/excel/validate', { method: 'POST', body: formData });
+  },
+  importExcel: (file, sheetName, mapping) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('sheetName', sheetName);
+    formData.append('mapping', JSON.stringify(mapping));
+    return apiRequest('/excel/import', { method: 'POST', body: formData });
+  },
+  getImportHistory: () => apiRequest('/excel/history'),
+  deleteImportHistory: (id) => apiRequest(`/excel/history/${id}`, { method: 'DELETE' }),
+  clearImportHistory: () => apiRequest('/excel/history', { method: 'DELETE' }),
+
+  // Model Specification Master (MSM)
+  getSpecFilters: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return apiRequest(`/specifications/filters${qs ? `?${qs}` : ''}`);
+  },
+  getSpecifications: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return apiRequest(`/specifications${qs ? `?${qs}` : ''}`);
+  },
+  saveSpecifications: (data) => {
+    return apiRequest('/specifications/save', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // Specification Dictionary Engine
+  getDictionary: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return apiRequest(`/dictionary${qs ? `?${qs}` : ''}`);
+  },
+  getDictionaryFilters: () => apiRequest('/dictionary/filters'),
+  addDictionaryItem: (data) => apiRequest('/dictionary', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  updateDictionaryItem: (id, data) => apiRequest(`/dictionary/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+  deleteDictionaryItem: (id) => apiRequest(`/dictionary/${id}`, {
+    method: 'DELETE',
+  }),
+  syncDictionaryToSpecs: () => apiRequest('/dictionary/sync-to-specifications', {
+    method: 'POST',
+  }),
+
   // System Health
   getHealth: () => apiRequest('/health'),
 };

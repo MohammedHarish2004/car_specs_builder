@@ -34,22 +34,20 @@ CREATE TABLE IF NOT EXISTS technical_data (
 CREATE INDEX IF NOT EXISTS idx_technical_data_vehicle 
 ON technical_data(vehicle_model_id);
 
--- 3. Specification Dictionary (Reusable across vehicles with same 4-field key)
+-- 3. Specification Dictionary (Reusable across vehicles by Option Code + Option Value)
 CREATE TABLE IF NOT EXISTS specification_dictionary (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    model_code TEXT NOT NULL,
-    model_year TEXT NOT NULL,
     option_code TEXT NOT NULL,
     option_value TEXT NOT NULL,
     customer_description TEXT NOT NULL,
-    option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'N/A')) DEFAULT 'N/A',
+    option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'Audio', 'Technical', 'N/A')) DEFAULT 'N/A',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(model_code, model_year, option_code, option_value)
+    UNIQUE(option_code, option_value)
 );
 
-CREATE INDEX IF NOT EXISTS idx_dictionary_4key 
-ON specification_dictionary(model_code, model_year, option_code, option_value);
+CREATE INDEX IF NOT EXISTS idx_dictionary_code_val 
+ON specification_dictionary(option_code, option_value);
 
 -- 4. Model Specifications (Vehicle-specific saved customer specifications)
 CREATE TABLE IF NOT EXISTS model_specifications (
@@ -58,7 +56,7 @@ CREATE TABLE IF NOT EXISTS model_specifications (
     option_code TEXT NOT NULL,
     option_value TEXT NOT NULL,
     customer_description TEXT NOT NULL,
-    option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'N/A')) DEFAULT 'N/A',
+    option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'Audio', 'Technical', 'N/A')) DEFAULT 'N/A',
     source TEXT DEFAULT 'dictionary',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
