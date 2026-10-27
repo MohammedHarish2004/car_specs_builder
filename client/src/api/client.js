@@ -51,6 +51,7 @@ export const api = {
   getVehicleFilters: () => apiRequest('/vehicles/filters'),
   getVehicle: (id) => apiRequest(`/vehicles/${id}`),
   updateVehicle: (id, data) => apiRequest(`/vehicles/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  updateCarDetails: (id, data) => apiRequest(`/vehicles/${id}/car-details`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteVehicle: (id) => apiRequest(`/vehicles/${id}`, { method: 'DELETE' }),
 
   // Excel Import & History
@@ -112,6 +113,36 @@ export const api = {
   }),
   syncDictionaryToSpecs: () => apiRequest('/dictionary/sync-to-specifications', {
     method: 'POST',
+  }),
+
+  // Vehicle Colour & Multi-Image Gallery Manager
+  getColorVehicles: () => apiRequest('/colors/vehicles'),
+  getVehicleColors: (vehicleId) => apiRequest(`/colors/vehicle/${vehicleId}`),
+  createVehicleColor: (data) => apiRequest('/colors/create-color', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  renameVehicleColor: (colorId, data) => apiRequest(`/colors/rename-color/${colorId}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+  deleteVehicleColor: (colorId) => apiRequest(`/colors/delete-color/${colorId}`, {
+    method: 'DELETE',
+  }),
+  uploadColorImages: (formData) => apiRequest('/colors/upload-images', {
+    method: 'POST',
+    body: formData,
+  }),
+  deleteColorImage: (imageId) => apiRequest(`/colors/image/${imageId}`, {
+    method: 'DELETE',
+  }),
+  reorderColorImages: (colorId, orders) => apiRequest('/colors/reorder-images', {
+    method: 'PUT',
+    body: JSON.stringify({ vehicle_color_id: colorId, orders }),
+  }),
+  reorderVehicleColors: (vehicleId, orders) => apiRequest('/colors/reorder-colors', {
+    method: 'PUT',
+    body: JSON.stringify({ vehicle_model_id: vehicleId, orders }),
   }),
 
   // System Health

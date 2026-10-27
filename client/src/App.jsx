@@ -81,6 +81,17 @@ export default function App() {
     }
   };
 
+  // Global ESC key listener to exit full screen
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && isFullScreen) {
+        setIsFullScreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullScreen]);
+
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
       {/* Sidebar - hidden when full screen */}
@@ -94,15 +105,15 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top Navbar - hidden when full screen */}
-        {!isFullScreen && (
-          <Navbar
-            activeTitle={getPageTitle()}
-            onRefresh={fetchDashboardData}
-            isRefreshing={isRefreshing}
-            onQuickAction={(tab) => setActiveTab(tab)}
-          />
-        )}
+        {/* Top Navbar */}
+        <Navbar
+          activeTitle={getPageTitle()}
+          onRefresh={fetchDashboardData}
+          isRefreshing={isRefreshing}
+          onQuickAction={(tab) => setActiveTab(tab)}
+          isFullScreen={isFullScreen}
+          onToggleFullScreen={() => setIsFullScreen((prev) => !prev)}
+        />
 
         {/* Page Container */}
         <main className={`flex-1 overflow-y-auto bg-slate-900/40 ${isFullScreen ? 'p-3' : 'p-6'}`}>
@@ -114,6 +125,7 @@ export default function App() {
                 recentPdfs={recentPdfs}
                 onNavigate={(tab) => setActiveTab(tab)}
                 onRefresh={fetchDashboardData}
+                isFullScreen={isFullScreen}
               />
             )}
 
@@ -122,6 +134,7 @@ export default function App() {
                 onNavigate={(tab) => setActiveTab(tab)}
                 showToast={showToast}
                 onImportSuccess={fetchDashboardData}
+                isFullScreen={isFullScreen}
               />
             )}
 
@@ -129,6 +142,7 @@ export default function App() {
               <VehicleModels
                 onSelectVehicle={handleSelectVehicle}
                 showToast={showToast}
+                isFullScreen={isFullScreen}
               />
             )}
 
@@ -138,7 +152,6 @@ export default function App() {
                 onNavigate={(tab) => setActiveTab(tab)}
                 showToast={showToast}
                 isFullScreen={isFullScreen}
-                onToggleFullScreen={() => setIsFullScreen(prev => !prev)}
               />
             )}
 
@@ -146,21 +159,28 @@ export default function App() {
               <SpecDictionary
                 showToast={showToast}
                 isFullScreen={isFullScreen}
-                onToggleFullScreen={() => setIsFullScreen(prev => !prev)}
               />
             )}
 
             {activeTab === 'color-images' && (
-              <VehicleColorImages selectedVehicle={selectedVehicle} />
+              <VehicleColorImages
+                selectedVehicle={selectedVehicle}
+                showToast={showToast}
+                onNavigate={(tab) => setActiveTab(tab)}
+                isFullScreen={isFullScreen}
+              />
             )}
 
             {activeTab === 'pdf-generator' && (
-              <PdfGenerator />
+              <PdfGenerator
+                isFullScreen={isFullScreen}
+              />
             )}
 
             {activeTab === 'import-history' && (
               <ImportHistory
                 showToast={showToast}
+                isFullScreen={isFullScreen}
               />
             )}
 
@@ -168,6 +188,7 @@ export default function App() {
               <SettingsPage
                 showToast={showToast}
                 onRefreshAll={fetchDashboardData}
+                isFullScreen={isFullScreen}
               />
             )}
           </div>

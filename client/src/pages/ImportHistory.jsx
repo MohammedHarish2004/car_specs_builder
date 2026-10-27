@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 
-export default function ImportHistory({ showToast }) {
+export default function ImportHistory({ showToast, isFullScreen = false }) {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');

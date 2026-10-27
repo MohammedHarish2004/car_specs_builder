@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 
-export default function ExcelImport({ onNavigate, showToast, onImportSuccess }) {
+export default function ExcelImport({ onNavigate, showToast, onImportSuccess, isFullScreen = false }) {
   const [docNo] = useState(() => Math.floor(1000 + Math.random() * 9000));
   const [docDate] = useState(() => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' }));
   const [modelYear, setModelYear] = useState('2026');
@@ -135,7 +135,7 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess }) 
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span className="text-xs text-slate-400 font-mono">Doc #{docNo}</span>
             <span className="text-slate-600">•</span>
             <span className="text-xs text-slate-400 font-mono">{docDate}</span>

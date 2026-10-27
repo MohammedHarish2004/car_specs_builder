@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS vehicle_models (
     model_year TEXT NOT NULL,
     katashiki TEXT,
     sfx_code TEXT,
+    car_name TEXT,
+    car_description TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(material_code, model_code, model_year, katashiki, sfx_code)
@@ -40,7 +42,7 @@ CREATE TABLE IF NOT EXISTS specification_dictionary (
     option_code TEXT NOT NULL,
     option_value TEXT NOT NULL,
     customer_description TEXT NOT NULL,
-    option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'Audio', 'Technical', 'N/A')) DEFAULT 'N/A',
+    option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A')) DEFAULT 'N/A',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(option_code, option_value)
@@ -56,7 +58,7 @@ CREATE TABLE IF NOT EXISTS model_specifications (
     option_code TEXT NOT NULL,
     option_value TEXT NOT NULL,
     customer_description TEXT NOT NULL,
-    option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'Audio', 'Technical', 'N/A')) DEFAULT 'N/A',
+    option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A')) DEFAULT 'N/A',
     source TEXT DEFAULT 'dictionary',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -66,23 +68,35 @@ CREATE TABLE IF NOT EXISTS model_specifications (
 CREATE INDEX IF NOT EXISTS idx_model_specs_vehicle 
 ON model_specifications(vehicle_model_id);
 
--- 5. Vehicle Colour Variants
-CREATE TABLE IF NOT EXISTS vehicle_color_variants (
+-- 5. Vehicle Colours & Multi-Image Gallery
+CREATE TABLE IF NOT EXISTS vehicle_colors (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     vehicle_model_id INTEGER NOT NULL REFERENCES vehicle_models(id) ON DELETE CASCADE,
     color_name TEXT NOT NULL,
-    image_path TEXT NOT NULL,
-    file_name TEXT NOT NULL,
-    file_size INTEGER,
-    mime_type TEXT,
     display_order INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(vehicle_model_id, color_name)
 );
 
-CREATE INDEX IF NOT EXISTS idx_color_variants_order 
-ON vehicle_color_variants(vehicle_model_id, display_order ASC);
+CREATE INDEX IF NOT EXISTS idx_vehicle_colors_order 
+ON vehicle_colors(vehicle_model_id, display_order ASC);
+
+CREATE TABLE IF NOT EXISTS vehicle_color_images (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    vehicle_color_id INTEGER NOT NULL REFERENCES vehicle_colors(id) ON DELETE CASCADE,
+    image_path TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    file_size INTEGER,
+    mime_type TEXT,
+    caption TEXT,
+    display_order INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_color_images_order 
+ON vehicle_color_images(vehicle_color_id, display_order ASC);
 
 -- 6. Import History
 CREATE TABLE IF NOT EXISTS import_history (

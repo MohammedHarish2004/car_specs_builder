@@ -13,19 +13,17 @@ import {
   Sparkles,
   BookOpen,
   ArrowRight,
-  Maximize2,
-  Minimize2
+  FileText
 } from 'lucide-react';
 import { api } from '../api/client';
 
-const OPTION_TYPES = ['Exterior', 'Interior', 'Audio', 'Technical', 'N/A'];
+const OPTION_TYPES = ['Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A'];
 
 export default function ModelSpecMaster({
   selectedVehicle,
   onNavigate,
   showToast,
-  isFullScreen = false,
-  onToggleFullScreen
+  isFullScreen = false
 }) {
   // Cascading Filter Selection State
   const [filterOptions, setFilterOptions] = useState({
@@ -49,17 +47,6 @@ export default function ModelSpecMaster({
   // Table Filters & Search
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
-
-  // ESC shortcut to exit full screen mode
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isFullScreen && onToggleFullScreen) {
-        onToggleFullScreen();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isFullScreen, onToggleFullScreen]);
 
   // Load available filters on mount
   const loadFilters = async (overrideParams = {}) => {
@@ -118,13 +105,6 @@ export default function ModelSpecMaster({
         setVehicle(res.vehicle);
         setSpecifications(res.specifications.map(s => ({ ...s })));
         setOriginalSpecs(res.specifications.map(s => ({ ...s })));
-        if (showToast) {
-          showToast({
-            type: 'success',
-            title: 'Specifications Loaded',
-            message: `Retrieved ${res.specifications.length} options for ${res.vehicle.katashiki || res.vehicle.material_code} (${res.vehicle.sfx_code || 'Variant'}).`,
-          });
-        }
       }
     } catch (err) {
       if (showToast) {
@@ -241,37 +221,18 @@ export default function ModelSpecMaster({
           <div className="flex items-center gap-2.5">
             {vehicle && (
               <div className="hidden sm:flex items-center gap-2 mr-1">
-                <span className="text-[11px] text-slate-400">Material:</span>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 font-mono font-bold text-xs border border-emerald-500/20">
-                  {vehicle.material_code}
+                {vehicle.car_name && (
+                  <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 font-bold text-xs border border-amber-500/30 flex items-center gap-1">
+                    <FileText size={12} />
+                    <span>{vehicle.car_name}</span>
+                  </span>
+                )}
+                <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-mono font-bold text-xs border border-slate-700">
+                  SFX: <strong className="text-amber-400">{vehicle.sfx_code || 'N/A'}</strong>
                 </span>
               </div>
             )}
 
-            {onToggleFullScreen && (
-              <button
-                type="button"
-                onClick={onToggleFullScreen}
-                className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm ${
-                  isFullScreen
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
-                    : 'bg-slate-800/90 text-slate-200 border-slate-700 hover:bg-slate-700 hover:text-white'
-                }`}
-                title={isFullScreen ? 'Exit Full Screen (Esc)' : 'Enlarge view (Hide sidebar & navbar)'}
-              >
-                {isFullScreen ? (
-                  <>
-                    <Minimize2 size={14} className="text-amber-400" />
-                    <span>Exit Full Screen</span>
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 size={14} className="text-emerald-400" />
-                    <span>Enlarge Table</span>
-                  </>
-                )}
-              </button>
-            )}
           </div>
         </div>
 
@@ -348,11 +309,14 @@ export default function ModelSpecMaster({
           {/* Active Vehicle Summary Banner */}
           <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold font-mono text-xs">
-                {vehicle.material_code}
-              </span>
+              {vehicle.car_name && (
+                <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold text-xs flex items-center gap-1">
+                  <FileText size={12} />
+                  <span>{vehicle.car_name}</span>
+                </span>
+              )}
               <div className="flex flex-wrap items-center gap-2 text-slate-300">
-                <span>Katashiki: <strong className="text-white font-mono font-bold">{vehicle.katashiki || vehicle.material_code}</strong></span>
+                <span>Model No: <strong className="text-white font-mono font-bold">{vehicle.katashiki || '-'}</strong></span>
                 <span className="text-slate-600">•</span>
                 <span>Year: <strong className="text-white font-mono">{vehicle.model_year}</strong></span>
                 <span className="text-slate-600">•</span>
@@ -435,30 +399,6 @@ export default function ModelSpecMaster({
                 <span>{saving ? 'Saving...' : hasUnsavedChanges ? 'Save Changes' : 'Saved'}</span>
               </button>
 
-              {onToggleFullScreen && (
-                <button
-                  type="button"
-                  onClick={onToggleFullScreen}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-all ${
-                    isFullScreen
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
-                      : 'bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
-                  }`}
-                  title={isFullScreen ? 'Exit Full Screen (Esc)' : 'Enlarge view (Hide sidebar & navbar)'}
-                >
-                  {isFullScreen ? (
-                    <>
-                      <Minimize2 size={13} className="text-amber-400" />
-                      <span>Exit Full Screen</span>
-                    </>
-                  ) : (
-                    <>
-                      <Maximize2 size={13} className="text-emerald-400" />
-                      <span>Enlarge</span>
-                    </>
-                  )}
-                </button>
-              )}
             </div>
           </div>
 
@@ -535,6 +475,8 @@ export default function ModelSpecMaster({
                                 ? 'bg-blue-500/10 text-blue-300 border-blue-500/30'
                                 : spec.option_type === 'Interior'
                                 ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
+                                : spec.option_type === 'Safety'
+                                ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
                                 : spec.option_type === 'Audio'
                                 ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
                                 : spec.option_type === 'Technical'

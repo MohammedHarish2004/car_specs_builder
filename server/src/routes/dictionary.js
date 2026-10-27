@@ -6,7 +6,7 @@ const router = Router();
 // 1. Get dictionary filter options
 router.get('/filters', (req, res) => {
   try {
-    const types = ['Exterior', 'Interior', 'Audio', 'Technical', 'N/A'];
+    const types = ['Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A'];
     res.json({
       success: true,
       filters: { types }
@@ -50,6 +50,7 @@ router.get('/', (req, res) => {
         COUNT(*) as total,
         SUM(CASE WHEN option_type = 'Exterior' THEN 1 ELSE 0 END) as exterior,
         SUM(CASE WHEN option_type = 'Interior' THEN 1 ELSE 0 END) as interior,
+        SUM(CASE WHEN option_type = 'Safety' THEN 1 ELSE 0 END) as safety,
         SUM(CASE WHEN option_type = 'Audio' THEN 1 ELSE 0 END) as audio,
         SUM(CASE WHEN option_type = 'Technical' THEN 1 ELSE 0 END) as technical,
         SUM(CASE WHEN option_type = 'N/A' OR option_type IS NULL THEN 1 ELSE 0 END) as na

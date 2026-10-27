@@ -9,13 +9,12 @@ import {
   ArrowUpRight,
   TrendingUp,
   CheckCircle2,
-  AlertCircle,
   FileDown,
   Layers,
   ChevronRight
 } from 'lucide-react';
 
-export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate, onRefresh }) {
+export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate, onRefresh, isFullScreen = false }) {
   const statCards = [
     {
       title: 'Vehicle Models',

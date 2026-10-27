@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
 import { Settings as SettingsIcon, Database, HardDrive, RefreshCw, Download, CheckCircle2 } from 'lucide-react';
 import { api } from '../api/client';
 
-export default function SettingsPage({ showToast, onRefreshAll }) {
+export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = false }) {
   const [backingUp, setBackingUp] = useState(false);
 
   const handleBackup = async () => {
@@ -20,9 +19,11 @@ export default function SettingsPage({ showToast, onRefreshAll }) {
   return (
     <div className="space-y-6 max-w-4xl mx-auto animate-in fade-in">
       <div className="glass-panel rounded-2xl p-6">
-        <div className="flex items-center gap-2 pb-4 border-b border-slate-800">
-          <SettingsIcon size={18} className="text-emerald-400" />
-          <h3 className="text-base font-bold text-white">System Settings & Data Management</h3>
+        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+          <div className="flex items-center gap-2">
+            <SettingsIcon size={18} className="text-emerald-400" />
+            <h3 className="text-base font-bold text-white">System Settings & Data Management</h3>
+          </div>
         </div>
 
         <div className="mt-6 space-y-6">

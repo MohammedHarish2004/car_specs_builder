@@ -10,6 +10,7 @@ import vehiclesRouter from './routes/vehicles.js';
 import excelRouter from './routes/excel.js';
 import specificationsRouter from './routes/specifications.js';
 import dictionaryRouter from './routes/dictionary.js';
+import colorsRouter from './routes/colors.js';
 
 const app = express();
 
@@ -39,6 +40,7 @@ app.use('/api/vehicles', vehiclesRouter);
 app.use('/api/excel', excelRouter);
 app.use('/api/specifications', specificationsRouter);
 app.use('/api/dictionary', dictionaryRouter);
+app.use('/api/colors', colorsRouter);
 
 // Error handler
 app.use((err, req, res, next) => {

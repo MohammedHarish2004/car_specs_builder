@@ -12,18 +12,16 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
-  Maximize2,
-  Minimize2,
   Tag
 } from 'lucide-react';
 import { api } from '../api/client';
 
-const OPTION_TYPES = ['Exterior', 'Interior', 'Audio', 'Technical', 'N/A'];
+const OPTION_TYPES = ['Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A'];
 
-export default function SpecDictionary({ showToast, isFullScreen = false, onToggleFullScreen }) {
+export default function SpecDictionary({ showToast, isFullScreen = false }) {
   const [items, setItems] = useState([]);
   const [originalItems, setOriginalItems] = useState([]);
-  const [stats, setStats] = useState({ total: 0, exterior: 0, interior: 0, audio: 0, technical: 0, na: 0 });
+  const [stats, setStats] = useState({ total: 0, exterior: 0, interior: 0, safety: 0, audio: 0, technical: 0, na: 0 });
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
@@ -271,36 +269,11 @@ export default function SpecDictionary({ showToast, isFullScreen = false, onTogg
               <RefreshCw size={13} className={syncing ? 'animate-spin text-purple-400' : 'text-slate-400'} />
               <span>{syncing ? 'Syncing...' : 'Sync to Vehicles'}</span>
             </button>
-
-            {onToggleFullScreen && (
-              <button
-                type="button"
-                onClick={onToggleFullScreen}
-                className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-semibold transition-all shadow-sm ${
-                  isFullScreen
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
-                    : 'bg-slate-800/90 text-slate-200 border-slate-700 hover:bg-slate-700 hover:text-white'
-                }`}
-                title={isFullScreen ? 'Exit Full Screen (Esc)' : 'Enlarge view (Hide sidebar & navbar)'}
-              >
-                {isFullScreen ? (
-                  <>
-                    <Minimize2 size={14} className="text-amber-400" />
-                    <span>Exit Full Screen</span>
-                  </>
-                ) : (
-                  <>
-                    <Maximize2 size={14} className="text-purple-400" />
-                    <span>Enlarge Table</span>
-                  </>
-                )}
-              </button>
-            )}
           </div>
         </div>
 
         {/* Stats Pill Row */}
-        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-3">
+        <div className="grid grid-cols-2 sm:grid-cols-7 gap-2 pt-3">
           <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-center">
             <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-semibold">Total Rules</span>
             <span className="text-base font-bold text-white font-mono">{stats.total || 0}</span>
@@ -312,6 +285,10 @@ export default function SpecDictionary({ showToast, isFullScreen = false, onTogg
           <div className="p-2.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-center">
             <span className="text-[10px] text-purple-300 uppercase tracking-wider block font-semibold">Interior</span>
             <span className="text-base font-bold text-purple-400 font-mono">{stats.interior || 0}</span>
+          </div>
+          <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-center">
+            <span className="text-[10px] text-rose-300 uppercase tracking-wider block font-semibold">Safety</span>
+            <span className="text-base font-bold text-rose-400 font-mono">{stats.safety || 0}</span>
           </div>
           <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-center">
             <span className="text-[10px] text-amber-300 uppercase tracking-wider block font-semibold">Audio</span>
@@ -428,6 +405,8 @@ export default function SpecDictionary({ showToast, isFullScreen = false, onTogg
                             ? 'bg-blue-500/10 text-blue-300 border-blue-500/30'
                             : item.option_type === 'Interior'
                             ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
+                            : item.option_type === 'Safety'
+                            ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
                             : item.option_type === 'Audio'
                             ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
                             : item.option_type === 'Technical'
