@@ -1,0 +1,23 @@
+{
+  "name": "arabia-one-server",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Car Specification Management System Backend",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test tests/*.test.js",
+    "seed": "node src/db/seed.js"
+  },
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "better-sqlite3": "^11.8.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1",
+    "puppeteer": "^24.3.0",
+    "xlsx": "^0.18.5",
+    "zod": "^3.24.2"
+  }
+}
