@@ -7,16 +7,13 @@ const router = Router();
 router.get('/', (req, res) => {
   try {
     const db = getDatabase();
-    const { search, modelYear, modelCode } = req.query;
+    const { search, modelYear } = req.query;
 
     let query = `
       SELECT 
         v.id,
-        v.material_code,
-        v.model_code,
         v.model_year,
         v.katashiki,
-        v.sfx_code,
         v.car_name,
         v.car_description,
         v.created_at,
@@ -31,15 +28,12 @@ router.get('/', (req, res) => {
 
     if (search) {
       query += ` AND (
-        v.material_code LIKE ? OR 
-        v.model_code LIKE ? OR 
         v.katashiki LIKE ? OR 
-        v.sfx_code LIKE ? OR
-        v.car_name LIKE ? OR
+        v.car_name LIKE ? OR 
         v.car_description LIKE ?
       )`;
       const s = `%${search}%`;
-      params.push(s, s, s, s, s, s);
+      params.push(s, s, s);
     }
 
     if (modelYear) {
@@ -47,12 +41,7 @@ router.get('/', (req, res) => {
       params.push(modelYear);
     }
 
-    if (modelCode) {
-      query += ` AND v.model_code = ?`;
-      params.push(modelCode);
-    }
-
-    query += ` ORDER BY v.katashiki ASC, v.sfx_code ASC, v.model_year DESC`;
+    query += ` ORDER BY v.katashiki ASC, v.model_year DESC`;
 
     const vehicles = db.prepare(query).all(...params);
 
@@ -73,14 +62,14 @@ router.get('/', (req, res) => {
   }
 });
 
-// GET unique filter options (years, models)
+// GET unique filter options (years, katashikis)
 router.get('/filters', (req, res) => {
   try {
     const db = getDatabase();
     const years = db.prepare(`SELECT DISTINCT model_year FROM vehicle_models ORDER BY model_year DESC`).all().map(r => r.model_year);
-    const models = db.prepare(`SELECT DISTINCT model_code FROM vehicle_models ORDER BY model_code ASC`).all().map(r => r.model_code);
+    const katashikis = db.prepare(`SELECT DISTINCT katashiki FROM vehicle_models WHERE katashiki IS NOT NULL AND katashiki != '' ORDER BY katashiki ASC`).all().map(r => r.katashiki);
 
-    res.json({ success: true, filters: { years, models } });
+    res.json({ success: true, filters: { years, katashikis, models: katashikis } });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -125,20 +114,17 @@ router.get('/:id', (req, res) => {
 router.put('/:id', (req, res) => {
   try {
     const db = getDatabase();
-    const { material_code, model_code, model_year, katashiki, sfx_code, car_name, car_description } = req.body;
+    const { model_year, katashiki, car_name, car_description } = req.body;
 
-    if (!material_code || !model_code || !model_year) {
-      return res.status(400).json({ success: false, error: 'Material Code, Model Code, and Model Year are required.' });
+    if (!model_year || !katashiki) {
+      return res.status(400).json({ success: false, error: 'Model Year and Katashiki (Model) are required.' });
     }
 
     const updateStmt = db.prepare(`
       UPDATE vehicle_models
       SET 
-        material_code = ?, 
-        model_code = ?, 
         model_year = ?, 
         katashiki = ?, 
-        sfx_code = ?, 
         car_name = ?, 
         car_description = ?, 
         updated_at = CURRENT_TIMESTAMP
@@ -146,11 +132,8 @@ router.put('/:id', (req, res) => {
     `);
 
     updateStmt.run(
-      material_code,
-      model_code,
       model_year,
-      katashiki || null,
-      sfx_code || null,
+      katashiki,
       car_name !== undefined ? car_name : null,
       car_description !== undefined ? car_description : null,
       req.params.id

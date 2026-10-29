@@ -116,124 +116,91 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
         })}
       </div>
 
-      {/* Two Column Layout: Recent Imports & Recent PDFs */}
+      {/* Two Column Layout: Excel Importer & Spec Sheet Generator */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Imports */}
+        {/* Excel Technical Spec Importer Quick Launch */}
         <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <FileSpreadsheet size={17} className="text-emerald-400" />
-                <h3 className="text-sm font-bold text-white">Recent Technical Imports</h3>
+                <h3 className="text-sm font-bold text-white">Technical Excel Importer</h3>
               </div>
               <button
-                onClick={() => onNavigate('import-history')}
+                onClick={() => onNavigate('excel-import')}
                 className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1"
               >
-                View History <ChevronRight size={13} />
+                Import Matrix <ChevronRight size={13} />
               </button>
             </div>
 
-            <div className="mt-3 divide-y divide-slate-800/60">
-              {recentImports && recentImports.length > 0 ? (
-                recentImports.map((imp) => (
-                  <div key={imp.id} className="py-3 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-semibold text-slate-200 flex items-center gap-2">
-                        {imp.filename}
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-mono">
-                          {imp.status}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-3">
-                        <span>{imp.imported_records} options imported</span>
-                        <span>•</span>
-                        <span className="flex items-center gap-1">
-                          <Clock size={11} /> {new Date(imp.imported_at).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => onNavigate('vehicles')}
-                      className="px-2.5 py-1 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 font-medium"
-                    >
-                      View
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  No Excel files imported yet.
+            <div className="mt-4 space-y-3">
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Upload and process multi-variant Toyota specification spreadsheets. All options are automatically reconciled via composite matching keys.
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
+                <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+                  <div className="font-semibold text-emerald-300">Matrix Auto-Detection</div>
+                  <div className="text-[10px] text-slate-400">IMV3 horizontal variant mapping</div>
                 </div>
-              )}
+                <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+                  <div className="font-semibold text-emerald-300">Uppercase Description</div>
+                  <div className="text-[10px] text-slate-400">Standardized customer labels</div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-800">
+          <div className="pt-4 border-t border-slate-800 mt-4">
             <button
               onClick={() => onNavigate('excel-import')}
-              className="w-full py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-xs text-slate-300 font-semibold border border-slate-700 flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs transition-all shadow-lg shadow-emerald-900/30 flex items-center justify-center gap-2"
             >
-              <FileSpreadsheet size={14} className="text-emerald-400" />
-              Upload New Technical File
+              <FileSpreadsheet size={14} />
+              Upload Technical Excel File
             </button>
           </div>
         </div>
 
-        {/* Recent Generated PDFs */}
+        {/* Automotive Spec Sheet Generator Quick Launch */}
         <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div className="flex items-center gap-2">
                 <FileText size={17} className="text-teal-400" />
-                <h3 className="text-sm font-bold text-white">Generated Specification Sheets</h3>
+                <h3 className="text-sm font-bold text-white">Automotive Spec Sheet Generator</h3>
               </div>
               <button
                 onClick={() => onNavigate('pdf-generator')}
                 className="text-xs text-teal-400 hover:text-teal-300 font-semibold flex items-center gap-1"
               >
-                Create New <ChevronRight size={13} />
+                Open Generator <ChevronRight size={13} />
               </button>
             </div>
 
-            <div className="mt-3 divide-y divide-slate-800/60">
-              {recentPdfs && recentPdfs.length > 0 ? (
-                recentPdfs.map((pdf) => (
-                  <div key={pdf.id} className="py-3 flex items-center justify-between text-xs">
-                    <div>
-                      <div className="font-semibold text-slate-200">
-                        {pdf.material_code} ({pdf.model_year})
-                      </div>
-                      <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-3">
-                        <span>{pdf.filename}</span>
-                        <span>•</span>
-                        <span>{pdf.included_images ? 'With Images' : 'Specs Only'}</span>
-                      </div>
-                    </div>
-                    <a
-                      href={`/uploads/pdfs/${pdf.filename}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-2.5 py-1 text-[11px] rounded bg-teal-500/10 hover:bg-teal-500/20 text-teal-300 border border-teal-500/30 font-medium flex items-center gap-1"
-                    >
-                      <FileDown size={12} /> Download
-                    </a>
-                  </div>
-                ))
-              ) : (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  No PDFs generated yet. Select a vehicle model to generate an official customer specification document.
+            <div className="mt-4 space-y-3">
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Generate high-resolution customer specification sheets on-demand matching Arabia One dealer standards. Documents are created on-the-fly whenever needed.
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
+                <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+                  <div className="font-semibold text-teal-300">3 or 6 Images / Row</div>
+                  <div className="text-[10px] text-slate-400">Customizable photo grid layout</div>
                 </div>
-              )}
+                <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+                  <div className="font-semibold text-teal-300">A4 Portrait Standard</div>
+                  <div className="text-[10px] text-slate-400">Automotive print-ready margins</div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-800">
+          <div className="pt-4 border-t border-slate-800 mt-4">
             <button
               onClick={() => onNavigate('pdf-generator')}
-              className="w-full py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-xs text-slate-300 font-semibold border border-slate-700 flex items-center justify-center gap-2 transition-colors"
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-bold text-xs transition-all shadow-lg shadow-teal-900/30 flex items-center justify-center gap-2"
             >
-              <FileText size={14} className="text-teal-400" />
+              <FileText size={14} />
               Generate Customer Spec PDF
             </button>
           </div>

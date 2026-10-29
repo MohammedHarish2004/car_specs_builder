@@ -83,7 +83,7 @@ router.post('/', (req, res) => {
 
     const optCode = String(option_code).trim().toUpperCase();
     const optVal = String(option_value).trim();
-    const custDesc = String(customer_description).trim();
+    const custDesc = String(customer_description).trim().toUpperCase();
     const optType = option_type || 'N/A';
 
     const stmt = db.prepare(`
@@ -125,7 +125,7 @@ router.put('/:id', (req, res) => {
       return res.status(404).json({ success: false, error: 'Dictionary rule not found.' });
     }
 
-    const custDesc = customer_description !== undefined ? String(customer_description).trim() : existing.customer_description;
+    const custDesc = customer_description !== undefined ? String(customer_description).trim().toUpperCase() : existing.customer_description.toUpperCase();
     const optType = option_type !== undefined ? option_type : existing.option_type;
 
     db.prepare(`

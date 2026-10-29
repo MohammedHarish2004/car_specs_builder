@@ -25,17 +25,13 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
-  const [selectedModel, setSelectedModel] = useState('');
-  const [filters, setFilters] = useState({ years: [], models: [] });
+  const [filters, setFilters] = useState({ years: [] });
 
   // Edit Modal State
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [editForm, setEditForm] = useState({
-    material_code: '',
-    model_code: '',
     model_year: '',
     katashiki: '',
-    sfx_code: '',
     car_name: '',
     car_description: '',
   });
@@ -53,7 +49,6 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       const res = await api.getVehicles({
         search,
         modelYear: selectedYear,
-        modelCode: selectedModel,
       });
       if (res.success) {
         setVehicles(res.data);
@@ -85,7 +80,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       fetchVehicles();
     }, 200);
     return () => clearTimeout(timer);
-  }, [search, selectedYear, selectedModel]);
+  }, [search, selectedYear]);
 
   // Handle local typing in table row for Car Name & Description
   const handleRowChange = (id, field, value) => {
@@ -134,11 +129,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const handleOpenEdit = (v) => {
     setEditingVehicle(v);
     setEditForm({
-      material_code: v.material_code,
-      model_code: v.model_code,
       model_year: v.model_year,
       katashiki: v.katashiki || '',
-      sfx_code: v.sfx_code || '',
       car_name: v.car_name || '',
       car_description: v.car_description || '',
     });
@@ -210,7 +202,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Katashiki, Car Name, SFX..."
+              placeholder="Search Katashiki, Car Name..."
               className="w-full bg-slate-900 border border-slate-700/80 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
             />
           </div>
@@ -244,7 +236,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950/80 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="py-3.5 px-4 min-w-[140px]">Model No (Katashiki)</th>
+                <th className="py-3.5 px-4 min-w-[140px]">Katashiki (Model)</th>
                 <th className="py-3.5 px-3 min-w-[220px]">
                   <span className="flex items-center gap-1.5 text-amber-300">
                     <FileText size={13} />
@@ -258,7 +250,6 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                   </span>
                 </th>
                 <th className="py-3.5 px-3 text-center min-w-[70px]">Year</th>
-                <th className="py-3.5 px-3 text-center min-w-[80px]">SFX</th>
                 <th className="py-3.5 px-3 min-w-[120px]">Specs & Options</th>
                 <th className="py-3.5 px-3 min-w-[110px]">Paints</th>
                 <th className="py-3.5 px-4 text-right min-w-[130px]">Actions</th>
@@ -267,7 +258,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <tbody className="divide-y divide-slate-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
+                  <td colSpan="7" className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <RefreshCw size={16} className="animate-spin text-emerald-400" />
                       Loading vehicle models...
@@ -276,7 +267,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 </tr>
               ) : vehicles.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
+                  <td colSpan="7" className="py-12 text-center text-slate-400">
                     No vehicle records found matching your filters.
                   </td>
                 </tr>
@@ -310,12 +301,12 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                       <td className="py-2.5 px-3">
                         <div className="relative">
                           <textarea
-                            rows={1}
+                            rows={2}
                             value={v.car_description || ''}
                             onChange={(e) => handleRowChange(v.id, 'car_description', e.target.value)}
                             onBlur={() => v.isDirty && handleSaveCarDetails(v)}
                             placeholder="e.g. Premium dual-cab 4x4 pickup engineered for extreme reliability and executive luxury..."
-                            className="w-full bg-slate-950/90 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none transition-colors resize-none overflow-hidden shadow-inner"
+                            className="w-full bg-slate-950/90 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none transition-colors  overflow-hidden shadow-inner"
                           />
                         </div>
                       </td>
@@ -323,13 +314,6 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                       {/* Year */}
                       <td className="py-3 px-3 text-center font-mono text-slate-300 font-semibold text-xs">
                         {v.model_year}
-                      </td>
-
-                      {/* SFX */}
-                      <td className="py-3 px-3 text-center font-mono">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 font-bold border border-slate-700 text-[11px]">
-                          {v.sfx_code || 'N/A'}
-                        </span>
                       </td>
 
                       {/* Specs */}
@@ -392,6 +376,14 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                           </button>
 
                           <button
+                            onClick={() => onSelectVehicle(v, 'pdf-generator')}
+                            title="Generate Customer PDF"
+                            className="p-1.5 rounded-lg bg-teal-500/10 hover:bg-teal-500/20 text-teal-400 border border-teal-500/20 transition-colors"
+                          >
+                            <FileText size={13} />
+                          </button>
+
+                          <button
                             onClick={() => handleOpenEdit(v)}
                             title="Edit Vehicle Metadata"
                             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
@@ -419,8 +411,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
       {/* Edit Vehicle Metadata Modal */}
       {editingVehicle && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <Edit2 size={16} className="text-emerald-400" />
               Edit Vehicle Metadata & PDF Details
@@ -458,19 +450,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 </div>
               </div>
 
-              {/* Technical Codes */}
+              {/* Model Year & Katashiki (Model) */}
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Material Code *</label>
-                  <input
-                    type="text"
-                    required
-                    value={editForm.material_code}
-                    onChange={(e) => setEditForm({ ...editForm, material_code: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:border-emerald-500 focus:outline-none"
-                  />
-                </div>
-
                 <div>
                   <label className="block text-slate-300 font-semibold mb-1">Model Year *</label>
                   <input
@@ -481,24 +462,14 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-300 font-semibold mb-1">Katashiki (Model)</label>
+                  <label className="block text-slate-300 font-semibold mb-1">Katashiki (Model) *</label>
                   <input
                     type="text"
+                    required
                     value={editForm.katashiki}
                     onChange={(e) => setEditForm({ ...editForm, katashiki: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:border-emerald-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-300 font-semibold mb-1">SFX Code</label>
-                  <input
-                    type="text"
-                    value={editForm.sfx_code}
-                    onChange={(e) => setEditForm({ ...editForm, sfx_code: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
@@ -527,8 +498,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
       {/* Delete Confirmation Modal */}
       {deletingId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <Trash2 size={16} className="text-rose-400" />
               Delete Vehicle Model

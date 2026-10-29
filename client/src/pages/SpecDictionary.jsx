@@ -72,10 +72,11 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
 
   // Handle inline description change
   const handleDescriptionChange = (index, value) => {
+    const upperValue = String(value || '').toUpperCase();
     const copy = [...items];
     const orig = originalItems.find(o => o.id === copy[index].id);
-    copy[index].customer_description = value;
-    copy[index]._isDirty = orig ? (value !== orig.customer_description || copy[index].option_type !== orig.option_type) : true;
+    copy[index].customer_description = upperValue;
+    copy[index]._isDirty = orig ? (upperValue !== orig.customer_description || copy[index].option_type !== orig.option_type) : true;
     setItems(copy);
   };
 
@@ -231,7 +232,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     if (newRule.option_code || newRule.option_value) {
       setNewRule(prev => ({
         ...prev,
-        customer_description: `${prev.option_code ? prev.option_code.trim().toUpperCase() : ''} - ${prev.option_value ? prev.option_value.trim() : ''}`
+        customer_description: `${prev.option_code ? prev.option_code.trim().toUpperCase() : ''} - ${prev.option_value ? prev.option_value.trim().toUpperCase() : ''}`
       }));
     }
   };
@@ -392,8 +393,8 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                       <input
                         type="text"
                         value={item.customer_description || ''}
-                        onChange={(e) => handleDescriptionChange(idx, e.target.value)}
-                        className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500 font-medium"
+                        onChange={(e) => handleDescriptionChange(idx, e.target.value.toUpperCase())}
+                        className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500 font-medium uppercase"
                       />
                     </td>
                     <td className="py-2.5 px-4 w-36 min-w-[135px] shrink-0">
@@ -449,8 +450,8 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
 
       {/* Add New Rule Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-panel max-w-md w-full rounded-2xl p-6 shadow-2xl border border-slate-700 space-y-4 animate-in fade-in zoom-in-95">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-700 space-y-4 animate-in fade-in zoom-in-95 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <PlusCircle size={16} className="text-purple-400" />
@@ -511,9 +512,9 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                   type="text"
                   required
                   value={newRule.customer_description}
-                  onChange={(e) => setNewRule(prev => ({ ...prev, customer_description: e.target.value }))}
-                  placeholder="e.g. REFRIGERATED FRONT COOL BOX"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:border-purple-500 focus:outline-none font-medium"
+                  onChange={(e) => setNewRule(prev => ({ ...prev, customer_description: e.target.value.toUpperCase() }))}
+                  placeholder="E.G. REFRIGERATED FRONT COOL BOX"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:border-purple-500 focus:outline-none font-medium uppercase"
                 />
               </div>
 

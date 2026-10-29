@@ -45,11 +45,8 @@ router.get('/vehicles', (req, res) => {
     const vehicles = db.prepare(`
       SELECT 
         v.id,
-        v.material_code,
-        v.model_code,
         v.model_year,
         v.katashiki,
-        v.sfx_code,
         v.car_name,
         v.car_description,
         (SELECT COUNT(*) FROM vehicle_colors c WHERE c.vehicle_model_id = v.id) as colors_count,
@@ -60,7 +57,7 @@ router.get('/vehicles', (req, res) => {
           WHERE c.vehicle_model_id = v.id
         ) as images_count
       FROM vehicle_models v
-      ORDER BY v.katashiki ASC, v.sfx_code ASC, v.model_year DESC
+      ORDER BY v.katashiki ASC, v.model_year DESC
     `).all();
 
     res.json({

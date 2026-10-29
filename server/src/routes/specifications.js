@@ -20,25 +20,26 @@ router.get('/filters', (req, res) => {
     kataQuery += ` ORDER BY katashiki ASC`;
     let katashikis = db.prepare(kataQuery).all(...kataParams).map(r => r.katashiki);
 
-    let sfxQuery = `SELECT DISTINCT sfx_code FROM vehicle_models WHERE sfx_code IS NOT NULL AND sfx_code != ''`;
-    const sfxParams = [];
+    // Also fetch vehicle model details for rich display in dropdown
+    let modelsQuery = `
+      SELECT id, model_year, katashiki, car_name, car_description
+      FROM vehicle_models
+      WHERE katashiki IS NOT NULL AND katashiki != ''
+    `;
+    const mParams = [];
     if (modelYear) {
-      sfxQuery += ` AND model_year = ?`;
-      sfxParams.push(modelYear);
+      modelsQuery += ` AND model_year = ?`;
+      mParams.push(modelYear);
     }
-    if (katashiki) {
-      sfxQuery += ` AND katashiki = ?`;
-      sfxParams.push(katashiki);
-    }
-    sfxQuery += ` ORDER BY sfx_code ASC`;
-    let sfxCodes = db.prepare(sfxQuery).all(...sfxParams).map(r => r.sfx_code);
+    modelsQuery += ` ORDER BY katashiki ASC`;
+    const vehicleModels = db.prepare(modelsQuery).all(...mParams);
 
     res.json({
       success: true,
       filters: {
         years,
         katashikis,
-        sfxCodes,
+        vehicleModels,
       }
     });
   } catch (err) {
@@ -46,11 +47,11 @@ router.get('/filters', (req, res) => {
   }
 });
 
-// 2. Fetch specifications for a specific vehicle by Year + Katashiki + SFX (or vehicleId)
+// 2. Fetch specifications for a specific vehicle by Year + Katashiki (or vehicleId)
 router.get('/', (req, res) => {
   try {
     const db = getDatabase();
-    const { vehicleId, modelYear, katashiki, sfxCode } = req.query;
+    const { vehicleId, modelYear, katashiki } = req.query;
 
     let vehicle = null;
     if (vehicleId) {
@@ -59,20 +60,15 @@ router.get('/', (req, res) => {
       let vQuery = `
         SELECT * FROM vehicle_models 
         WHERE model_year = ? AND katashiki = ?
+        LIMIT 1
       `;
-      const params = [modelYear, katashiki];
-      if (sfxCode) {
-        vQuery += ` AND (sfx_code = ? OR sfx_code IS NULL)`;
-        params.push(sfxCode);
-      }
-      vQuery += ` LIMIT 1`;
-      vehicle = db.prepare(vQuery).get(...params);
+      vehicle = db.prepare(vQuery).get(modelYear, katashiki);
     }
 
     if (!vehicle) {
       return res.status(404).json({
         success: false,
-        error: 'No matching vehicle found with the selected Model Year, Katashiki, and SFX.',
+        error: 'No matching vehicle found with the selected Model Year and Katashiki.',
       });
     }
 
@@ -99,7 +95,8 @@ router.get('/', (req, res) => {
       db.transaction(() => {
         rawTech.forEach(t => {
           const dictMatch = findDict.get(t.option_code, t.option_value);
-          const desc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
+          const rawDesc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
+          const desc = String(rawDesc).trim().toUpperCase();
           const type = dictMatch?.option_type || 'N/A';
           const src = dictMatch ? 'dictionary' : 'auto-generated';
           insertSpec.run(vehicle.id, t.option_code, t.option_value, desc, type, src);
@@ -214,7 +211,7 @@ router.post('/save', (req, res) => {
       for (const spec of specifications) {
         const optionCode = String(spec.option_code || '').trim();
         const optionValue = String(spec.option_value || '').trim();
-        const customerDesc = String(spec.customer_description || `${optionCode} - ${optionValue}`).trim();
+        const customerDesc = String(spec.customer_description || `${optionCode} - ${optionValue}`).trim().toUpperCase();
         const optionType = spec.option_type || 'N/A';
 
         if (!optionCode || !optionValue) continue;
@@ -247,7 +244,7 @@ router.post('/save', (req, res) => {
 
     res.json({
       success: true,
-      message: `Successfully saved ${specifications.length} specifications for ${vehicle.katashiki || vehicle.material_code} (${vehicle.sfx_code || ''}).`,
+      message: `Successfully saved ${specifications.length} specifications for ${vehicle.car_name || vehicle.katashiki}.`,
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

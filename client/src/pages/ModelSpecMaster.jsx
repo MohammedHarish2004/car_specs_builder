@@ -16,6 +16,7 @@ import {
   FileText
 } from 'lucide-react';
 import { api } from '../api/client';
+import SearchableSelect from '../components/SearchableSelect';
 
 const OPTION_TYPES = ['Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A'];
 
@@ -29,12 +30,10 @@ export default function ModelSpecMaster({
   const [filterOptions, setFilterOptions] = useState({
     years: [],
     katashikis: [],
-    sfxCodes: [],
   });
 
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedKatashiki, setSelectedKatashiki] = useState('');
-  const [selectedSfx, setSelectedSfx] = useState('');
 
   // Loaded Vehicle & Specifications State
   const [vehicle, setVehicle] = useState(null);
@@ -51,15 +50,24 @@ export default function ModelSpecMaster({
   // Load available filters on mount
   const loadFilters = async (overrideParams = {}) => {
     try {
+      const yearToUse = overrideParams.modelYear !== undefined ? overrideParams.modelYear : selectedYear;
+      const kataToUse = overrideParams.katashiki !== undefined ? overrideParams.katashiki : selectedKatashiki;
+
       const res = await api.getSpecFilters({
-        modelYear: overrideParams.modelYear !== undefined ? overrideParams.modelYear : selectedYear,
-        katashiki: overrideParams.katashiki !== undefined ? overrideParams.katashiki : selectedKatashiki,
+        modelYear: yearToUse,
+        katashiki: kataToUse,
       });
       if (res.success) {
         setFilterOptions(res.filters);
         // Default to first year if none selected
-        if (!selectedYear && res.filters.years.length > 0) {
-          setSelectedYear(res.filters.years[0]);
+        let activeYear = selectedYear;
+        if (!activeYear && res.filters.years.length > 0) {
+          activeYear = res.filters.years[0];
+          setSelectedYear(activeYear);
+        }
+        // If no Katashiki selected yet, pick the first
+        if (!selectedKatashiki && res.filters.katashikis.length > 0) {
+          setSelectedKatashiki(res.filters.katashikis[0]);
         }
       }
     } catch (err) {
@@ -71,19 +79,47 @@ export default function ModelSpecMaster({
     loadFilters();
   }, []);
 
-  // Update dependent dropdowns when Year changes
-  useEffect(() => {
-    if (selectedYear) {
-      loadFilters({ modelYear: selectedYear });
+  // Handle Model Year selection
+  const handleYearChange = async (newYear) => {
+    setSelectedYear(newYear);
+    try {
+      const res = await api.getSpecFilters({
+        modelYear: newYear,
+        katashiki: '',
+      });
+      if (res.success) {
+        setFilterOptions(res.filters);
+        const availableKatas = res.filters.katashikis || [];
+        const nextKata = availableKatas.includes(selectedKatashiki)
+          ? selectedKatashiki
+          : (availableKatas[0] || '');
+        setSelectedKatashiki(nextKata);
+      }
+    } catch (err) {
+      console.error(err);
     }
-  }, [selectedYear]);
+  };
+
+  // Handle Katashiki (Model) change
+  const handleKatashikiChange = (newKatashiki) => {
+    setSelectedKatashiki(newKatashiki);
+  };
 
   // If a vehicle was passed from Vehicle Models directory
   useEffect(() => {
     if (selectedVehicle) {
       setSelectedYear(selectedVehicle.model_year);
       setSelectedKatashiki(selectedVehicle.katashiki || '');
-      setSelectedSfx(selectedVehicle.sfx_code || '');
+
+      api.getSpecFilters({
+        modelYear: selectedVehicle.model_year,
+        katashiki: selectedVehicle.katashiki || '',
+      }).then(res => {
+        if (res.success) {
+          setFilterOptions(res.filters);
+        }
+      }).catch(console.error);
+
       fetchDetails(selectedVehicle.id);
     }
   }, [selectedVehicle]);
@@ -97,7 +133,6 @@ export default function ModelSpecMaster({
         : {
             modelYear: selectedYear,
             katashiki: selectedKatashiki,
-            sfxCode: selectedSfx,
           };
 
       const res = await api.getSpecifications(params);
@@ -117,9 +152,10 @@ export default function ModelSpecMaster({
 
   // Inline edit handlers
   const handleDescriptionChange = (index, value) => {
+    const upperValue = String(value || '').toUpperCase();
     setSpecifications(prev => {
       const copy = [...prev];
-      copy[index].customer_description = value;
+      copy[index].customer_description = upperValue;
       copy[index]._isDirty = true;
       return copy;
     });
@@ -139,7 +175,7 @@ export default function ModelSpecMaster({
     setSpecifications(prev => {
       const copy = [...prev];
       const opt = copy[index];
-      copy[index].customer_description = `${opt.option_code} - ${opt.option_value}`;
+      copy[index].customer_description = `${opt.option_code} - ${opt.option_value}`.toUpperCase();
       copy[index]._isDirty = true;
       return copy;
     });
@@ -214,7 +250,7 @@ export default function ModelSpecMaster({
               Model Specification Master [MSM]
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Select Model Year, Model Code, Katashiki, and SFX Order to retrieve and edit specification details.
+              Select Model Year and Car Model to retrieve and edit specification details.
             </p>
           </div>
 
@@ -228,7 +264,7 @@ export default function ModelSpecMaster({
                   </span>
                 )}
                 <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-mono font-bold text-xs border border-slate-700">
-                  SFX: <strong className="text-amber-400">{vehicle.sfx_code || 'N/A'}</strong>
+                  Model: <strong className="text-white">{vehicle.katashiki}</strong>
                 </span>
               </div>
             )}
@@ -236,65 +272,47 @@ export default function ModelSpecMaster({
           </div>
         </div>
 
-        {/* Cascading Keys Selector Form: Model Year + Katashiki + SFX */}
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
+        {/* Filter Selection: Model Year + Car Model */}
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-end">
           {/* 1. Model Year */}
           <div>
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
               Model Year *
             </label>
-            <select
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:border-emerald-500 focus:outline-none"
-            >
-              <option value="">-- Select Year --</option>
-              {filterOptions.years.map(y => (
-                <option key={y} value={y}>{y}</option>
-              ))}
-            </select>
+            <SearchableSelect
+              options={filterOptions.years.map(y => ({ value: String(y), label: String(y) }))}
+              value={selectedYear ? String(selectedYear) : ''}
+              onChange={(val) => handleYearChange(val)}
+              placeholder="-- Select Year --"
+            />
           </div>
 
-          {/* 2. Katashiki (Full Vehicle Code e.g. GGN125L-DTTHKV) */}
+          {/* 2. Katashiki (Vehicle Model) & Car Name */}
           <div>
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
-              Katashiki (Vehicle Model) *
+              Car Model & Name *
             </label>
-            <select
-              value={selectedKatashiki}
-              onChange={(e) => setSelectedKatashiki(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono font-bold focus:border-emerald-500 focus:outline-none"
-            >
-              <option value="">-- Select Katashiki --</option>
-              {filterOptions.katashikis.map(k => (
-                <option key={k} value={k}>{k}</option>
-              ))}
-            </select>
+            <SearchableSelect
+              options={filterOptions.katashikis.map(k => {
+                const modelInfo = (filterOptions.vehicleModels || []).find(v => v.katashiki === k);
+                const label = modelInfo && modelInfo.car_name
+                  ? `${k} — ${modelInfo.car_name}`
+                  : k;
+                return { value: k, label };
+              })}
+              value={selectedKatashiki || ''}
+              onChange={(val) => handleKatashikiChange(val)}
+              placeholder="-- Select Model --"
+              isMono={true}
+            />
           </div>
 
-          {/* 3. SFX Order */}
-          <div>
-            <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
-              SFX Order / Code
-            </label>
-            <select
-              value={selectedSfx}
-              onChange={(e) => setSelectedSfx(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono font-bold focus:border-emerald-500 focus:outline-none"
-            >
-              <option value="">-- Any / All SFX --</option>
-              {filterOptions.sfxCodes.map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* 4. Fetch Details Button */}
+          {/* 3. Fetch Details Button */}
           <div>
             <button
               onClick={() => fetchDetails()}
               disabled={loading || !selectedYear || !selectedKatashiki}
-              className="w-full py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-900/30 flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-900/30 flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
             >
               <Search size={14} className={loading ? 'animate-spin' : ''} />
               <span>{loading ? 'Fetching...' : 'Fetch Details'}</span>
@@ -316,11 +334,9 @@ export default function ModelSpecMaster({
                 </span>
               )}
               <div className="flex flex-wrap items-center gap-2 text-slate-300">
-                <span>Model No: <strong className="text-white font-mono font-bold">{vehicle.katashiki || '-'}</strong></span>
+                <span>Model: <strong className="text-white font-mono font-bold">{vehicle.katashiki || '-'}</strong></span>
                 <span className="text-slate-600">•</span>
                 <span>Year: <strong className="text-white font-mono">{vehicle.model_year}</strong></span>
-                <span className="text-slate-600">•</span>
-                <span>SFX: <strong className="text-amber-400 font-mono font-bold">{vehicle.sfx_code || '—'}</strong></span>
               </div>
             </div>
             <div className="text-[11px] text-slate-400 font-medium">
@@ -452,9 +468,9 @@ export default function ModelSpecMaster({
                             <input
                               type="text"
                               value={spec.customer_description || ''}
-                              onChange={(e) => handleDescriptionChange(realIndex, e.target.value)}
-                              className="w-full min-w-[240px] bg-slate-900 border border-slate-700/80 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-medium shadow-inner"
-                              placeholder="Enter customer specification description..."
+                              onChange={(e) => handleDescriptionChange(realIndex, e.target.value.toUpperCase())}
+                              className="w-full min-w-[240px] bg-slate-900 border border-slate-700/80 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-medium shadow-inner uppercase"
+                              placeholder="ENTER CUSTOMER SPECIFICATION DESCRIPTION..."
                             />
                             <button
                               type="button"
@@ -507,7 +523,7 @@ export default function ModelSpecMaster({
           </div>
           <h3 className="text-base font-bold text-white">Select Vehicle Parameters Above</h3>
           <p className="text-xs text-slate-400 max-w-md mx-auto">
-            Pick your Model Year, Model Code, Katashiki, and SFX Order, then click <strong>Fetch Details</strong> to display and edit customer descriptions.
+            Pick your Model Year and Car Model, then click <strong>Fetch Details</strong> to display and edit customer descriptions.
           </p>
         </div>
       )}

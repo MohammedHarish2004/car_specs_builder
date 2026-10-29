@@ -23,6 +23,7 @@ import {
   Info
 } from 'lucide-react';
 import { api } from '../api/client';
+import SearchableSelect from '../components/SearchableSelect';
 
 
 export default function VehicleColorImages({ selectedVehicle, showToast, onNavigate, isFullScreen = false }) {
@@ -49,6 +50,10 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
   const [directUploadPreviews, setDirectUploadPreviews] = useState([]);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);
+
+  // Drag and Drop Image Reordering State
+  const [draggedIndex, setDraggedIndex] = useState(null);
+  const [dragOverIndex, setDragOverIndex] = useState(null);
 
   // 1. Load all available vehicle models
   const loadVehicles = async () => {
@@ -333,8 +338,52 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
     }
   };
 
+  // Drag-and-drop drop handler
+  const handleDrop = async (sourceIndex, targetIndex) => {
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+
+    if (
+      sourceIndex === null ||
+      targetIndex === null ||
+      sourceIndex === targetIndex ||
+      !activeColor ||
+      !activeColor.images
+    ) {
+      return;
+    }
+
+    const images = [...activeColor.images];
+    const [moved] = images.splice(sourceIndex, 1);
+    images.splice(targetIndex, 0, moved);
+
+    // Optimistic UI update
+    setColors((prev) =>
+      prev.map((c) => (c.id === activeColor.id ? { ...c, images } : c))
+    );
+
+    // Persist new ordering to database
+    try {
+      setReordering(true);
+      const orders = images.map((img, idx) => ({ id: img.id, display_order: idx }));
+      await api.reorderColorImages(activeColor.id, orders);
+      if (showToast) {
+        showToast({
+          type: 'success',
+          title: 'Order Updated',
+          message: `Moved "${moved.file_name}" to position #${targetIndex + 1}`,
+        });
+      }
+    } catch (err) {
+      if (showToast) showToast({ type: 'error', title: 'Reorder Failed', message: err.message });
+      loadVehicleColors(currentVehicleId, activeColor.id);
+    } finally {
+      setReordering(false);
+    }
+  };
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto animate-in fade-in duration-200 pb-12">
+    <div className={`space-y-6 animate-in fade-in duration-200 pb-12 ${isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}`}>
       {/* Top Banner Header */}
       <div className="glass-panel rounded-2xl p-6 shadow-2xl border border-slate-800 bg-gradient-to-r from-slate-900/90 via-slate-900/60 to-slate-950/90">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-4 border-b border-slate-800 gap-4">
@@ -382,21 +431,16 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="relative flex-1">
-              <select
+              <SearchableSelect
+                options={vehicles.map((v) => ({
+                  value: v.id,
+                  label: v.car_name ? `${v.katashiki} — ${v.car_name}` : v.katashiki,
+                }))}
                 value={currentVehicleId || ''}
-                onChange={(e) => handleSelectVehicle(e.target.value)}
-                className="w-full bg-slate-950 border-2 border-slate-700 focus:border-amber-500 rounded-xl px-4 py-2.5 text-xs text-white font-mono font-bold focus:outline-none transition-colors"
-              >
-                {vehicles.length === 0 ? (
-                  <option value="">-- No vehicle models found --</option>
-                ) : (
-                  vehicles.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.car_name ? `${v.car_name} • ` : ''}Model: {v.katashiki} ({v.model_year}) • SFX: {v.sfx_code || 'N/A'} — [{v.colors_count} colours, {v.images_count || 0} images]
-                    </option>
-                  ))
-                )}
-              </select>
+                onChange={(val) => handleSelectVehicle(val)}
+                placeholder="-- Select Vehicle Model --"
+                isMono={true}
+              />
             </div>
 
             {currentVehicle && (
@@ -413,9 +457,6 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                 </span>
                 <span className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[11px]">
                   Year: <strong className="text-white">{currentVehicle.model_year}</strong>
-                </span>
-                <span className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[11px]">
-                  SFX: <strong className="text-amber-400">{currentVehicle.sfx_code || 'N/A'}</strong>
                 </span>
                 <span className="px-2.5 py-1.5 rounded-xl bg-amber-500/10 text-amber-300 border border-amber-500/20 font-bold text-[11px]">
                   {colors.length} Colours Created
@@ -677,14 +718,19 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
               {/* Uploaded Gallery Grid */}
               <div className="space-y-3 pt-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wide">
-                    Uploaded Image Gallery ({activeColor.images?.length || 0})
-                  </h4>
-                  {reordering && (
-                    <span className="text-xs text-amber-400 animate-pulse font-semibold">
-                      Saving priority order to database...
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wide flex items-center gap-2">
+                      <span>Uploaded Image Gallery ({activeColor.images?.length || 0})</span>
+                      <span className="text-[11px] text-amber-400/90 font-normal normal-case">
+                        • Drag & drop cards to reorder
+                      </span>
+                    </h4>
+                    {reordering && (
+                      <span className="text-xs text-amber-400 animate-pulse font-semibold">
+                        Saving priority order to database...
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {loading ? (
@@ -703,31 +749,74 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                    {activeColor.images.map((img, idx) => (
-                      <div
-                        key={img.id}
-                        className="glass-panel rounded-2xl border border-slate-800 hover:border-slate-700 overflow-hidden flex flex-col group transition-all shadow-lg bg-slate-950/40"
-                      >
-                        {/* Header: Priority Badge & Delete */}
-                        <div className="p-2.5 flex items-center justify-between border-b border-slate-800/80 bg-slate-950/60">
-                          <span
-                            className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold border ${
-                              idx === 0
-                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm'
-                                : 'bg-slate-800 text-slate-300 border-slate-700'
-                            }`}
-                          >
-                            #{idx + 1} {idx === 0 ? '★ Primary (PDF Hero)' : 'Render'}
-                          </span>
+                    {activeColor.images.map((img, idx) => {
+                      const isDragging = draggedIndex === idx;
+                      const isDragOver = dragOverIndex === idx && draggedIndex !== idx;
 
-                          <button
-                            onClick={() => handleDeleteImage(img.id)}
-                            title="Delete Image"
-                            className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
+                      return (
+                        <div
+                          key={img.id}
+                          draggable
+                          onDragStart={(e) => {
+                            setDraggedIndex(idx);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', String(idx));
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverIndex !== idx) setDragOverIndex(idx);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverIndex === idx) setDragOverIndex(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedIndex(null);
+                            setDragOverIndex(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            handleDrop(draggedIndex, idx);
+                          }}
+                          className={`glass-panel rounded-2xl border overflow-hidden flex flex-col group transition-all duration-200 shadow-lg cursor-grab active:cursor-grabbing select-none ${
+                            isDragging
+                              ? 'opacity-40 scale-95 border-amber-500/60 shadow-amber-500/10'
+                              : isDragOver
+                              ? 'ring-2 ring-amber-400 border-amber-400 bg-amber-500/15 scale-[1.03] shadow-amber-500/20'
+                              : 'border-slate-800 hover:border-slate-700 bg-slate-950/40 hover:shadow-xl'
+                          }`}
+                        >
+                          {/* Header: Drag Grip, Priority Badge & Delete */}
+                          <div className="p-2.5 flex items-center justify-between border-b border-slate-800/80 bg-slate-950/60">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="text-slate-500 group-hover:text-amber-400 transition-colors"
+                                title="Drag to reorder"
+                              >
+                                <GripVertical size={14} />
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold border ${
+                                  idx === 0
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm'
+                                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                                }`}
+                              >
+                                #{idx + 1} {idx === 0 ? '★ Primary (PDF Hero)' : 'Render'}
+                              </span>
+                            </div>
+
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteImage(img.id);
+                              }}
+                              title="Delete Image"
+                              className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
 
                         {/* Image Preview Container */}
                         <div className="relative aspect-[16/10] bg-slate-950 flex items-center justify-center p-3 overflow-hidden">
@@ -774,7 +863,8 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                           </div>
                         </div>
                       </div>
-                    ))}
+                    );
+                  })}
                   </div>
                 )}
               </div>

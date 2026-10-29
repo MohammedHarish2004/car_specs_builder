@@ -11,6 +11,8 @@ import excelRouter from './routes/excel.js';
 import specificationsRouter from './routes/specifications.js';
 import dictionaryRouter from './routes/dictionary.js';
 import colorsRouter from './routes/colors.js';
+import pdfRouter from './routes/pdf.js';
+import backupRouter from './routes/backup.js';
 
 const app = express();
 
@@ -41,6 +43,8 @@ app.use('/api/excel', excelRouter);
 app.use('/api/specifications', specificationsRouter);
 app.use('/api/dictionary', dictionaryRouter);
 app.use('/api/colors', colorsRouter);
+app.use('/api/pdf', pdfRouter);
+app.use('/api/backup', backupRouter);
 
 // Error handler
 app.use((err, req, res, next) => {

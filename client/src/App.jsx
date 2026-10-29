@@ -11,7 +11,6 @@ import ModelSpecMaster from './pages/ModelSpecMaster';
 import SpecDictionary from './pages/SpecDictionary';
 import VehicleColorImages from './pages/VehicleColorImages';
 import PdfGenerator from './pages/PdfGenerator';
-import ImportHistory from './pages/ImportHistory';
 import SettingsPage from './pages/Settings';
 
 import { api } from './api/client';
@@ -26,6 +25,7 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
 
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Toast helper
   const showToast = ({ type = 'info', title = '', message = '' }) => {
@@ -75,7 +75,6 @@ export default function App() {
       case 'dictionary': return 'Specification Dictionary Engine';
       case 'color-images': return 'Vehicle Colour Image Manager';
       case 'pdf-generator': return 'Customer Specification PDF Generator';
-      case 'import-history': return 'Excel Import Audit History';
       case 'settings': return 'System Settings & Backups';
       default: return 'Arabia One Car Spec Builder';
     }
@@ -94,12 +93,17 @@ export default function App() {
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
-      {/* Sidebar - hidden when full screen */}
+      {/* Sidebar - desktop persistent (unless fullScreen), mobile slide-over drawer */}
       {!isFullScreen && (
         <Sidebar
           activeTab={activeTab}
-          onTabChange={(tab) => setActiveTab(tab)}
+          onTabChange={(tab) => {
+            setActiveTab(tab);
+            setMobileMenuOpen(false);
+          }}
           stats={stats}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
         />
       )}
 
@@ -110,13 +114,17 @@ export default function App() {
           activeTitle={getPageTitle()}
           onRefresh={fetchDashboardData}
           isRefreshing={isRefreshing}
-          onQuickAction={(tab) => setActiveTab(tab)}
+          onQuickAction={(tab) => {
+            setActiveTab(tab);
+            setMobileMenuOpen(false);
+          }}
           isFullScreen={isFullScreen}
           onToggleFullScreen={() => setIsFullScreen((prev) => !prev)}
+          onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
         />
 
         {/* Page Container */}
-        <main className={`flex-1 overflow-y-auto bg-slate-900/40 ${isFullScreen ? 'p-3' : 'p-6'}`}>
+        <main className={`flex-1 overflow-y-auto bg-slate-900/40 ${isFullScreen ? 'p-2 sm:p-3' : 'p-3 sm:p-5 md:p-6'}`}>
           <div className={isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}>
             {activeTab === 'dashboard' && (
               <Dashboard
@@ -173,13 +181,9 @@ export default function App() {
 
             {activeTab === 'pdf-generator' && (
               <PdfGenerator
-                isFullScreen={isFullScreen}
-              />
-            )}
-
-            {activeTab === 'import-history' && (
-              <ImportHistory
+                selectedVehicle={selectedVehicle}
                 showToast={showToast}
+                onNavigate={(tab) => setActiveTab(tab)}
                 isFullScreen={isFullScreen}
               />
             )}

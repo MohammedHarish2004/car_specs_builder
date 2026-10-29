@@ -74,9 +74,6 @@ export const api = {
     formData.append('mapping', JSON.stringify(mapping));
     return apiRequest('/excel/import', { method: 'POST', body: formData });
   },
-  getImportHistory: () => apiRequest('/excel/history'),
-  deleteImportHistory: (id) => apiRequest(`/excel/history/${id}`, { method: 'DELETE' }),
-  clearImportHistory: () => apiRequest('/excel/history', { method: 'DELETE' }),
 
   // Model Specification Master (MSM)
   getSpecFilters: (params = {}) => {
@@ -145,6 +142,16 @@ export const api = {
     body: JSON.stringify({ vehicle_model_id: vehicleId, orders }),
   }),
 
-  // System Health
+  // Automotive PDF Generator
+  getPdfVehicles: () => apiRequest('/pdf/vehicles'),
+  getPdfVehicleOptions: (vehicleId) => apiRequest(`/pdf/vehicle/${vehicleId}`),
+  generatePdf: (data) => apiRequest('/pdf/generate', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+
+  // System Health & Settings
   getHealth: () => apiRequest('/health'),
+  getSystemStats: () => apiRequest('/backup/stats'),
+  optimizeDatabase: () => apiRequest('/backup/optimize', { method: 'POST' }),
 };
