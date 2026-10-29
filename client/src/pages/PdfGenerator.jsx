@@ -36,7 +36,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
 
   // Image & Color Customization
   const [includeImages, setIncludeImages] = useState(true);
-  const [includeLogo, setIncludeLogo] = useState(true);
+  const [includeLogo, setIncludeLogo] = useState(false);
   const [imagesPerRow, setImagesPerRow] = useState(3);
   const [selectedColorIds, setSelectedColorIds] = useState([]);
 
@@ -282,7 +282,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
   const specStats = vehicleDetails?.specStats || {};
 
   return (
-    <div className={`space-y-6 animate-in fade-in duration-200 ${isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}`}>
+    <div className="space-y-6 animate-in fade-in duration-200 w-full">
       {/* Top Header Card */}
       <div className="glass-panel rounded-2xl p-6 shadow-xl border border-slate-800">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-800">
@@ -323,10 +323,13 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
             Select Vehicle Model (Car Model &bull; Name) *
           </label>
           <SearchableSelect
-            options={vehicles.map((v) => ({
-              value: v.id,
-              label: v.car_name ? `${v.katashiki} — ${v.car_name}` : v.katashiki,
-            }))}
+            options={vehicles.map((v) => {
+              const sfxTag = v.sfx ? ` [SFX: ${v.sfx}]` : '';
+              return {
+                value: v.id,
+                label: v.car_name ? `${v.katashiki}${sfxTag} — ${v.car_name}` : `${v.katashiki}${sfxTag}`,
+              };
+            })}
             value={currentVehicleId || ''}
             onChange={(val) => setCurrentVehicleId(Number(val))}
             isDisabled={loadingVehicles || vehicles.length === 0}

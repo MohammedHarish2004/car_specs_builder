@@ -384,7 +384,7 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
   };
 
   return (
-    <div className={`space-y-6 animate-in fade-in duration-200 pb-12 ${isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}`}>
+    <div className="space-y-6 animate-in fade-in duration-200 pb-12 w-full">
       {/* Top Banner Header */}
       <div className="glass-panel rounded-2xl p-6 shadow-2xl border border-slate-800 bg-gradient-to-r from-slate-900/90 via-slate-900/60 to-slate-950/90">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-4 border-b border-slate-800 gap-4">
@@ -433,10 +433,13 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
             <div className="relative flex-1">
               <SearchableSelect
-                options={vehicles.map((v) => ({
-                  value: v.id,
-                  label: v.car_name ? `${v.katashiki} — ${v.car_name}` : v.katashiki,
-                }))}
+                options={vehicles.map((v) => {
+                  const sfxTag = v.sfx ? ` [SFX: ${v.sfx}]` : '';
+                  return {
+                    value: v.id,
+                    label: v.car_name ? `${v.katashiki}${sfxTag} — ${v.car_name}` : `${v.katashiki}${sfxTag}`,
+                  };
+                })}
                 value={currentVehicleId || ''}
                 onChange={(val) => handleSelectVehicle(val)}
                 placeholder="-- Select Vehicle Model --"
@@ -456,6 +459,11 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                   <Car size={13} />
                   <span>Model: {currentVehicle.katashiki}</span>
                 </span>
+                {currentVehicle.sfx && (
+                  <span className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold font-mono text-[11px]">
+                    SFX: {currentVehicle.sfx}
+                  </span>
+                )}
                 <span className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[11px]">
                   Year: <strong className="text-white">{currentVehicle.model_year}</strong>
                 </span>

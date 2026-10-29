@@ -98,7 +98,7 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
   };
 
   return (
-    <div className={`space-y-6 animate-in fade-in duration-200 ${isFullScreen ? 'w-full' : 'max-w-5xl mx-auto'}`}>
+    <div className="space-y-6 animate-in fade-in duration-200 w-full">
       {/* Header Panel */}
       <div className="glass-panel rounded-2xl p-6 shadow-xl border border-slate-800">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-800">

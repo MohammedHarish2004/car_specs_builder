@@ -1,5 +1,8 @@
 import { Router } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { getDatabase } from '../db/database.js';
+import { config } from '../config.js';
 
 const router = Router();
 
@@ -7,13 +10,14 @@ const router = Router();
 router.get('/', (req, res) => {
   try {
     const db = getDatabase();
-    const { search, modelYear } = req.query;
+    const { search, modelYear, sfx, baseModel, katashiki } = req.query;
 
     let query = `
       SELECT 
         v.id,
         v.model_year,
         v.katashiki,
+        v.sfx,
         v.car_name,
         v.car_description,
         v.created_at,
@@ -29,11 +33,12 @@ router.get('/', (req, res) => {
     if (search) {
       query += ` AND (
         v.katashiki LIKE ? OR 
+        v.sfx LIKE ? OR 
         v.car_name LIKE ? OR 
         v.car_description LIKE ?
       )`;
       const s = `%${search}%`;
-      params.push(s, s, s);
+      params.push(s, s, s, s);
     }
 
     if (modelYear) {
@@ -41,7 +46,22 @@ router.get('/', (req, res) => {
       params.push(modelYear);
     }
 
-    query += ` ORDER BY v.katashiki ASC, v.model_year DESC`;
+    if (baseModel) {
+      query += ` AND (v.katashiki LIKE ? OR v.katashiki = ?)`;
+      params.push(`${baseModel}-%`, baseModel);
+    }
+
+    if (katashiki) {
+      query += ` AND v.katashiki = ?`;
+      params.push(katashiki);
+    }
+
+    if (sfx) {
+      query += ` AND v.sfx = ?`;
+      params.push(sfx);
+    }
+
+    query += ` ORDER BY v.katashiki ASC, v.sfx ASC, v.model_year DESC`;
 
     const vehicles = db.prepare(query).all(...params);
 
@@ -62,14 +82,41 @@ router.get('/', (req, res) => {
   }
 });
 
-// GET unique filter options (years, katashikis)
+// GET unique filter options (years, katashikis, baseModels, sfxList, vehicleModels)
 router.get('/filters', (req, res) => {
   try {
     const db = getDatabase();
     const years = db.prepare(`SELECT DISTINCT model_year FROM vehicle_models ORDER BY model_year DESC`).all().map(r => r.model_year);
     const katashikis = db.prepare(`SELECT DISTINCT katashiki FROM vehicle_models WHERE katashiki IS NOT NULL AND katashiki != '' ORDER BY katashiki ASC`).all().map(r => r.katashiki);
+    const sfxList = db.prepare(`SELECT DISTINCT TRIM(sfx) as sfx FROM vehicle_models WHERE sfx IS NOT NULL AND TRIM(sfx) != '' ORDER BY sfx ASC`).all().map(r => r.sfx);
 
-    res.json({ success: true, filters: { years, katashikis, models: katashikis } });
+    // Extract unique base model prefixes (e.g. GGN225L from GGN225L-DTTHKV)
+    const baseModels = Array.from(new Set(
+      katashikis.map(k => k.includes('-') ? k.split('-')[0].trim() : k.trim())
+    )).filter(Boolean).sort();
+
+    // Full list of vehicle variants for reactive cascading filters on the client
+    const vehicleModels = db.prepare(`
+      SELECT id, katashiki, sfx, model_year, car_name 
+      FROM vehicle_models 
+      ORDER BY katashiki ASC, sfx ASC
+    `).all().map(v => ({
+      ...v,
+      base_model: v.katashiki && v.katashiki.includes('-') ? v.katashiki.split('-')[0].trim() : (v.katashiki || '').trim(),
+      sfx: (v.sfx || '').trim()
+    }));
+
+    res.json({
+      success: true,
+      filters: {
+        years,
+        katashikis,
+        baseModels,
+        sfxList,
+        models: katashikis,
+        vehicleModels
+      }
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -114,7 +161,7 @@ router.get('/:id', (req, res) => {
 router.put('/:id', (req, res) => {
   try {
     const db = getDatabase();
-    const { model_year, katashiki, car_name, car_description } = req.body;
+    const { model_year, katashiki, sfx, car_name, car_description } = req.body;
 
     if (!model_year || !katashiki) {
       return res.status(400).json({ success: false, error: 'Model Year and Katashiki (Model) are required.' });
@@ -125,6 +172,7 @@ router.put('/:id', (req, res) => {
       SET 
         model_year = ?, 
         katashiki = ?, 
+        sfx = ?,
         car_name = ?, 
         car_description = ?, 
         updated_at = CURRENT_TIMESTAMP
@@ -134,6 +182,7 @@ router.put('/:id', (req, res) => {
     updateStmt.run(
       model_year,
       katashiki,
+      sfx !== undefined ? String(sfx).trim() : '',
       car_name !== undefined ? car_name : null,
       car_description !== undefined ? car_description : null,
       req.params.id
@@ -141,7 +190,7 @@ router.put('/:id', (req, res) => {
     res.json({ success: true, message: 'Vehicle updated successfully' });
   } catch (err) {
     if (err.message.includes('UNIQUE constraint failed')) {
-      return res.status(409).json({ success: false, error: 'A vehicle with this exact variant combination already exists.' });
+      return res.status(409).json({ success: false, error: 'A vehicle with this exact variant combination (Year + Katashiki + SFX) already exists.' });
     }
     res.status(500).json({ success: false, error: err.message });
   }
@@ -151,18 +200,20 @@ router.put('/:id', (req, res) => {
 router.patch('/:id/car-details', (req, res) => {
   try {
     const db = getDatabase();
-    const { car_name, car_description } = req.body;
+    const { car_name, car_description, sfx } = req.body;
 
     db.prepare(`
       UPDATE vehicle_models
       SET 
-        car_name = ?, 
-        car_description = ?, 
+        car_name = COALESCE(?, car_name), 
+        car_description = COALESCE(?, car_description), 
+        sfx = COALESCE(?, sfx),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(
       car_name !== undefined ? car_name : null,
       car_description !== undefined ? car_description : null,
+      sfx !== undefined ? String(sfx).trim() : null,
       req.params.id
     );
 
@@ -173,12 +224,109 @@ router.patch('/:id/car-details', (req, res) => {
   }
 });
 
-// DELETE vehicle
+// DELETE vehicle and all associated color images from disk and database
 router.delete('/:id', (req, res) => {
   try {
     const db = getDatabase();
-    db.prepare('DELETE FROM vehicle_models WHERE id = ?').run(req.params.id);
-    res.json({ success: true, message: 'Vehicle deleted successfully' });
+    const vehicleId = req.params.id;
+
+    const vehicle = db.prepare('SELECT * FROM vehicle_models WHERE id = ?').get(vehicleId);
+    if (!vehicle) {
+      return res.status(404).json({ success: false, error: 'Vehicle model not found.' });
+    }
+
+    // 1. Gather all color image files belonging to this vehicle
+    const filesToDelete = new Set();
+
+    try {
+      const images = db.prepare(`
+        SELECT i.file_name, i.image_path
+        FROM vehicle_color_images i
+        JOIN vehicle_colors c ON c.id = i.vehicle_color_id
+        WHERE c.vehicle_model_id = ?
+      `).all(vehicleId);
+
+      for (const img of images) {
+        if (img.file_name) {
+          filesToDelete.add(path.join(config.COLOR_IMAGES_DIR, img.file_name));
+        }
+        if (img.image_path) {
+          const cleanRel = img.image_path.replace(/^\/+/, '');
+          filesToDelete.add(path.join(config.ROOT_DIR, cleanRel));
+          filesToDelete.add(path.join(config.COLOR_IMAGES_DIR, path.basename(img.image_path)));
+        }
+      }
+    } catch (err) {
+      console.warn('Notice reading vehicle_color_images for deletion:', err.message);
+    }
+
+    // Also check legacy vehicle_color_variants table if present
+    try {
+      const legacyVariants = db.prepare(`
+        SELECT image_path FROM vehicle_color_variants WHERE vehicle_model_id = ?
+      `).all(vehicleId);
+
+      for (const v of legacyVariants) {
+        if (v.image_path) {
+          const cleanRel = v.image_path.replace(/^\/+/, '');
+          filesToDelete.add(path.join(config.ROOT_DIR, cleanRel));
+          filesToDelete.add(path.join(config.COLOR_IMAGES_DIR, path.basename(v.image_path)));
+        }
+      }
+    } catch (err) {
+      // Table may not exist; ignore
+    }
+
+    // 2. Unlink every physical image file from disk
+    let deletedFilesCount = 0;
+    for (const filePath of filesToDelete) {
+      try {
+        if (fs.existsSync(filePath)) {
+          const stat = fs.statSync(filePath);
+          if (stat.isFile()) {
+            fs.unlinkSync(filePath);
+            deletedFilesCount++;
+          }
+        }
+      } catch (err) {
+        console.warn(`Failed to delete vehicle image file ${filePath}:`, err.message);
+      }
+    }
+
+    // 3. Clean up database records
+    const deleteTx = db.transaction(() => {
+      try {
+        db.prepare(`
+          DELETE FROM vehicle_color_images 
+          WHERE vehicle_color_id IN (SELECT id FROM vehicle_colors WHERE vehicle_model_id = ?)
+        `).run(vehicleId);
+      } catch (e) {}
+
+      try {
+        db.prepare('DELETE FROM vehicle_colors WHERE vehicle_model_id = ?').run(vehicleId);
+      } catch (e) {}
+
+      try {
+        db.prepare('DELETE FROM vehicle_color_variants WHERE vehicle_model_id = ?').run(vehicleId);
+      } catch (e) {}
+
+      try {
+        db.prepare('DELETE FROM model_specifications WHERE vehicle_model_id = ?').run(vehicleId);
+      } catch (e) {}
+
+      try {
+        db.prepare('DELETE FROM technical_data WHERE vehicle_model_id = ?').run(vehicleId);
+      } catch (e) {}
+
+      db.prepare('DELETE FROM vehicle_models WHERE id = ?').run(vehicleId);
+    });
+
+    deleteTx();
+
+    res.json({
+      success: true,
+      message: `Vehicle model and ${deletedFilesCount} associated colour image file(s) permanently deleted.`
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

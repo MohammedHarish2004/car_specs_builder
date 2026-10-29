@@ -16,10 +16,9 @@ const storage = multer.diskStorage({
     cb(null, config.COLOR_IMAGES_DIR);
   },
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const cleanName = path.basename(file.originalname, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-    const colorId = req.body.vehicle_color_id || 'c';
-    cb(null, `paint-${colorId}-${Date.now()}-${cleanName}${ext}`);
+    const ext = path.extname(file.originalname).toLowerCase() || '.jpeg';
+    // Temporary upload name; renamed to Model & Color format in handler
+    cb(null, `_upload_tmp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
   }
 });
 
@@ -47,6 +46,7 @@ router.get('/vehicles', (req, res) => {
         v.id,
         v.model_year,
         v.katashiki,
+        v.sfx,
         v.car_name,
         v.car_description,
         (SELECT COUNT(*) FROM vehicle_colors c WHERE c.vehicle_model_id = v.id) as colors_count,
@@ -195,6 +195,39 @@ router.put('/rename-color/:colorId', (req, res) => {
       WHERE id = ?
     `).run(newName, colorId);
 
+    // Keep associated image filenames, paths, and captions in sync with new colour name
+    try {
+      const v = db.prepare('SELECT katashiki, sfx FROM vehicle_models WHERE id = ?').get(color.vehicle_model_id);
+      const rawModel = v ? (v.sfx ? `${v.katashiki}_${v.sfx.trim()}` : v.katashiki) : 'MODEL';
+      const cleanModel = (rawModel || 'MODEL').trim().replace(/[\\/:*?"<>|]/g, '_');
+      const cleanNewColor = newName.replace(/[\\/:*?"<>|]/g, '_');
+
+      const existingImages = db.prepare('SELECT id, file_name, image_path FROM vehicle_color_images WHERE vehicle_color_id = ? ORDER BY display_order ASC, id ASC').all(colorId);
+      let imgSeq = 1;
+      for (const img of existingImages) {
+        const ext = path.extname(img.file_name || img.image_path || '').toLowerCase() || '.jpeg';
+        const newFileName = `${cleanModel}_${cleanNewColor}_${imgSeq}${ext}`;
+        const oldDiskPath = path.join(config.COLOR_IMAGES_DIR, img.file_name);
+        const newDiskPath = path.join(config.COLOR_IMAGES_DIR, newFileName);
+
+        if (fs.existsSync(oldDiskPath)) {
+          try { fs.renameSync(oldDiskPath, newDiskPath); } catch (e) {}
+        }
+
+        const newPublicPath = `/uploads/colors/${newFileName}`;
+        const newCaption = `${newName} ${imgSeq}`;
+        db.prepare('UPDATE vehicle_color_images SET file_name = ?, image_path = ?, caption = ? WHERE id = ?').run(
+          newFileName,
+          newPublicPath,
+          newCaption,
+          img.id
+        );
+        imgSeq++;
+      }
+    } catch (renameErr) {
+      console.warn('Notice updating image filenames on color rename:', renameErr.message);
+    }
+
     const updated = db.prepare('SELECT * FROM vehicle_colors WHERE id = ?').get(colorId);
 
     res.json({
@@ -249,11 +282,23 @@ router.post('/upload-images', upload.array('images', 20), (req, res) => {
     const { vehicle_color_id } = req.body;
 
     if (!vehicle_color_id) {
+      if (req.files) {
+        req.files.forEach(f => { try { fs.unlinkSync(f.path); } catch (e) {} });
+      }
       return res.status(400).json({ success: false, error: 'Vehicle colour ID is required. Please select a colour first.' });
     }
 
-    const color = db.prepare('SELECT * FROM vehicle_colors WHERE id = ?').get(vehicle_color_id);
-    if (!color) {
+    const colorInfo = db.prepare(`
+      SELECT c.id, c.color_name, c.vehicle_model_id, v.katashiki, v.sfx
+      FROM vehicle_colors c
+      JOIN vehicle_models v ON v.id = c.vehicle_model_id
+      WHERE c.id = ?
+    `).get(vehicle_color_id);
+
+    if (!colorInfo) {
+      if (req.files) {
+        req.files.forEach(f => { try { fs.unlinkSync(f.path); } catch (e) {} });
+      }
       return res.status(404).json({ success: false, error: 'Colour not found.' });
     }
 
@@ -261,9 +306,27 @@ router.post('/upload-images', upload.array('images', 20), (req, res) => {
       return res.status(400).json({ success: false, error: 'Please select at least one image file to upload.' });
     }
 
-    // Determine current max display_order for images in this color
-    const maxRow = db.prepare('SELECT MAX(display_order) as m FROM vehicle_color_images WHERE vehicle_color_id = ?').get(vehicle_color_id);
-    let currentOrder = (maxRow && maxRow.m !== null) ? maxRow.m + 1 : 0;
+    // Model Number: Katashiki (plus SFX if present)
+    const rawModel = colorInfo.sfx ? `${colorInfo.katashiki}_${colorInfo.sfx.trim()}` : colorInfo.katashiki;
+    const cleanModel = (rawModel || 'MODEL').trim().replace(/[\\/:*?"<>|]/g, '_');
+    const cleanColor = (colorInfo.color_name || 'COLOR').trim().replace(/[\\/:*?"<>|]/g, '_');
+
+    // Existing images in this color
+    const existingInColor = db.prepare(`
+      SELECT id, file_name, display_order FROM vehicle_color_images WHERE vehicle_color_id = ? ORDER BY display_order ASC, id ASC
+    `).all(vehicle_color_id);
+
+    let currentOrder = existingInColor.length > 0 
+      ? Math.max(...existingInColor.map(i => i.display_order || 0)) + 1 
+      : 0;
+
+    // Helper to find next sequence number 1, 2, 3...
+    let nextSeq = 1;
+    const isFilenameTaken = (name) => {
+      const existsInDb = db.prepare('SELECT 1 FROM vehicle_color_images WHERE file_name = ?').get(name);
+      const existsOnDisk = fs.existsSync(path.join(config.COLOR_IMAGES_DIR, name));
+      return Boolean(existsInDb || existsOnDisk);
+    };
 
     const insertStmt = db.prepare(`
       INSERT INTO vehicle_color_images 
@@ -274,27 +337,44 @@ router.post('/upload-images', upload.array('images', 20), (req, res) => {
     const inserted = [];
     const transaction = db.transaction(() => {
       for (const file of req.files) {
-        const publicPath = `/uploads/colors/${file.filename}`;
-        const cleanCaption = path.basename(file.originalname, path.extname(file.originalname)).replace(/[_-]/g, ' ');
+        const ext = path.extname(file.originalname).toLowerCase() || '.jpeg';
+
+        // Format: MODEL NUMBER AND COLOR NAME 1,2,3 (no other things)
+        while (isFilenameTaken(`${cleanModel}_${cleanColor}_${nextSeq}${ext}`)) {
+          nextSeq++;
+        }
+
+        const finalFileName = `${cleanModel}_${cleanColor}_${nextSeq}${ext}`;
+        const finalDiskPath = path.join(config.COLOR_IMAGES_DIR, finalFileName);
+
+        // Rename temp file to final clean file
+        fs.renameSync(file.path, finalDiskPath);
+
+        const publicPath = `/uploads/colors/${finalFileName}`;
+        const finalCaption = `${colorInfo.color_name} ${nextSeq}`;
+
         const result = insertStmt.run(
           vehicle_color_id,
           publicPath,
-          file.filename,
+          finalFileName,
           file.size,
           file.mimetype,
-          cleanCaption,
+          finalCaption,
           currentOrder
         );
+
         inserted.push({
           id: result.lastInsertRowid,
           vehicle_color_id,
           image_path: publicPath,
-          file_name: file.filename,
+          file_name: finalFileName,
           file_size: file.size,
-          caption: cleanCaption,
+          caption: finalCaption,
           display_order: currentOrder
         });
+
         currentOrder++;
+        nextSeq++;
       }
     });
 
@@ -302,7 +382,7 @@ router.post('/upload-images', upload.array('images', 20), (req, res) => {
 
     res.json({
       success: true,
-      message: `Uploaded ${inserted.length} image(s) for colour "${color.color_name}".`,
+      message: `Uploaded ${inserted.length} image(s) for colour "${colorInfo.color_name}".`,
       images: inserted
     });
   } catch (err) {

@@ -14,7 +14,8 @@ import {
   Sparkles,
   ArrowUpRight,
   FileCode2,
-  X
+  X,
+  Download
 } from 'lucide-react';
 import { api } from '../api/client';
 
@@ -147,7 +148,7 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
   const variantColumns = currentSheetObj?.variantColumns || [];
 
   return (
-    <div className={`space-y-6 animate-in fade-in duration-200 ${isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}`}>
+    <div className="space-y-6 animate-in fade-in duration-200 w-full">
       {/* Hidden file input */}
       <input
         type="file"
@@ -176,10 +177,22 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-slate-400 font-mono bg-slate-950/60 px-3.5 py-1.5 rounded-xl border border-slate-800">
-            <span>Doc <strong className="text-emerald-400">#{docNo}</strong></span>
-            <span className="text-slate-700">•</span>
-            <span>{docDate}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href="/api/excel/template"
+              download="Arabia_One_Car_Spec_Template.xlsx"
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 hover:border-emerald-500/50 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
+              title="Download standard Excel matrix template with Option Code and Value columns"
+            >
+              <Download size={14} className="text-emerald-400" />
+              <span>Download Sample Template (.xlsx)</span>
+            </a>
+
+            <div className="flex items-center gap-3 text-xs text-slate-400 font-mono bg-slate-950/60 px-3.5 py-1.5 rounded-xl border border-slate-800">
+              <span>Doc <strong className="text-emerald-400">#{docNo}</strong></span>
+              <span className="text-slate-700">•</span>
+              <span>{docDate}</span>
+            </div>
           </div>
         </div>
 
@@ -210,11 +223,11 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
                   {loading ? 'Inspecting Excel Spreadsheet...' : 'Drop your Technical Excel file here, or click to browse'}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
-                  Supports multi-variant Toyota specification matrices (IMV3 horizontal layouts, .xlsx and .xls formats up to 25 MB).
+                  Supports multi-variant Toyota specification matrices (Option Code & Value columns, .xlsx and .xls formats up to 25 MB).
                 </p>
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   disabled={loading}
@@ -223,6 +236,17 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
                   <FileSpreadsheet size={16} />
                   <span>Choose Excel File from Computer</span>
                 </button>
+
+                <a
+                  href="/api/excel/template"
+                  download="Arabia_One_Car_Spec_Template.xlsx"
+                  onClick={(e) => e.stopPropagation()}
+                  className="px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white font-semibold text-xs border border-slate-700 hover:border-emerald-500/50 transition-all inline-flex items-center gap-2 shadow-sm"
+                  title="Download standard Excel matrix template"
+                >
+                  <Download size={15} className="text-emerald-400" />
+                  <span>Download Sample Template</span>
+                </a>
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-6 pt-4 text-[11px] text-slate-500 border-t border-slate-800/80">
@@ -369,7 +393,7 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
 
             <div className="flex items-center gap-2.5">
               <button
-                onClick={() => onNavigate('spec-master')}
+                onClick={() => onNavigate('vehicles')}
                 className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-900/40 flex items-center gap-1.5"
               >
                 <Sliders size={14} />
@@ -405,9 +429,19 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
                   {variantColumns.map((col, idx) => (
                     <th key={idx} className="py-3 px-4 text-slate-200 min-w-[220px]">
                       <div className="font-bold text-white">{col.colHeader}</div>
-                      {col.katashiki && (
-                        <div className="text-[10px] text-teal-400 font-normal">Katashiki: {col.katashiki}</div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2 mt-1 font-mono">
+                        {col.katashiki && (
+                          <span className="text-[10px] text-teal-400 font-normal">Katashiki: {col.katashiki}</span>
+                        )}
+                        {col.sfx && (
+                          <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold">
+                            SFX: {col.sfx}
+                          </span>
+                        )}
+                        {col.sfxName && (
+                          <span className="text-[10px] text-slate-400">({col.sfxName})</span>
+                        )}
+                      </div>
                     </th>
                   ))}
                 </tr>

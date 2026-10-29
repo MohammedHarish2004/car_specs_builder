@@ -27,35 +27,18 @@ export function initSchema(databaseInstance = null) {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
 
-  // Check if legacy columns exist in vehicle_models and migrate
+  // Check if sfx column exists in vehicle_models and add if missing
   try {
     const tableInfo = targetDb.prepare("PRAGMA table_info(vehicle_models)").all();
-    const hasLegacyCols = tableInfo.some(c => c.name === 'material_code' || c.name === 'model_code' || c.name === 'sfx_code');
-    if (hasLegacyCols) {
-      targetDb.exec('PRAGMA foreign_keys = OFF;');
-      targetDb.exec('DROP INDEX IF EXISTS idx_vehicle_models_material;');
-      targetDb.exec('DROP INDEX IF EXISTS idx_vehicle_models_lookup;');
-      targetDb.exec(`
-        CREATE TABLE IF NOT EXISTS vehicle_models_new (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          model_year TEXT NOT NULL,
-          katashiki TEXT,
-          car_name TEXT,
-          car_description TEXT,
-          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-          UNIQUE(model_year, katashiki)
-        );
-        INSERT OR IGNORE INTO vehicle_models_new (id, model_year, katashiki, car_name, car_description, created_at, updated_at)
-        SELECT id, model_year, katashiki, car_name, car_description, created_at, updated_at FROM vehicle_models;
-        DROP TABLE vehicle_models;
-        ALTER TABLE vehicle_models_new RENAME TO vehicle_models;
-        CREATE INDEX IF NOT EXISTS idx_vehicle_models_lookup ON vehicle_models(katashiki);
-        PRAGMA foreign_keys = ON;
-      `);
+    if (tableInfo.length > 0) {
+      const hasSfx = tableInfo.some(c => c.name === 'sfx');
+      if (!hasSfx) {
+        targetDb.exec("ALTER TABLE vehicle_models ADD COLUMN sfx TEXT DEFAULT '';");
+        targetDb.exec("CREATE INDEX IF NOT EXISTS idx_vehicle_models_sfx ON vehicle_models(sfx);");
+      }
     }
   } catch (e) {
-    console.error('Migration check notice:', e.message);
+    // Table may not exist yet; schema.sql will create it
   }
 
   // Drop legacy history tables to save database storage

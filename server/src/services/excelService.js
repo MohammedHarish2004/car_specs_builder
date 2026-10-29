@@ -5,6 +5,7 @@ import { getDatabase } from '../db/database.js';
 const COLUMN_SYNONYMS = {
   model_year: ['model year', 'modelyear', 'model_year', 'my', 'year'],
   katashiki: ['katashiki', 'katashiki code', 'model', 'model no', 'model_code', 'modelcode', 'frame', 'chassis'],
+  sfx: ['sfx order', 'sfx_order', 'sfx', 'sfx no', 'sfx no.', 'sfx code', 'sfx_code', 'sfx #', 'sfx_number', 'order'],
   option_code: ['option code', 'option_code', 'opt code', 'feature code', 'code'],
   option_value: ['option value', 'option_value', 'opt value', 'value', 'description value', 'spec value'],
 };
@@ -42,16 +43,42 @@ export class ExcelService {
       const sheet = workbook.Sheets[name];
       const rawAoA = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
 
-      // Scan Column A across all rows for key metadata rows (Katashiki is the Model No)
+      // Scan Column A across all rows for key metadata rows (Katashiki, SFX, Model Name, Model Year)
       let katashikiRowIdx = -1;
       let legacyModelRowIdx = -1;
       let yearRowIdx = -1;
+      let sfxRowIdx = -1;
+      let sfxNameRowIdx = -1;
+      let modelRowIdx = -1;
 
       for (let r = 0; r < rawAoA.length; r++) {
         const cell0 = String(rawAoA[r]?.[0] || '').trim().toLowerCase();
         if (cell0 === 'katashiki' || cell0 === 'katashiki code') {
           if (katashikiRowIdx === -1) katashikiRowIdx = r;
-        } else if (cell0 === 'model' || cell0 === 'model code' || cell0 === 'model no') {
+        } else if (
+          cell0 === 'sfx order' ||
+          cell0 === 'sfx' ||
+          cell0 === 'sfx no' ||
+          cell0 === 'sfx no.' ||
+          cell0 === 'sfx code' ||
+          cell0 === 'sfx_order' ||
+          cell0 === 'sfx_code' ||
+          cell0.startsWith('sfx order') ||
+          cell0.startsWith('sfx no') ||
+          cell0.startsWith('sfx code')
+        ) {
+          if (sfxRowIdx === -1) sfxRowIdx = r;
+        } else if (
+          cell0 === 'sfx name' ||
+          cell0 === 'sfx_name' ||
+          cell0.startsWith('sfx name') ||
+          cell0 === 'grade' ||
+          cell0 === 'grade name'
+        ) {
+          if (sfxNameRowIdx === -1) sfxNameRowIdx = r;
+        } else if (cell0 === 'model' || cell0 === 'model name' || cell0 === 'car name') {
+          if (modelRowIdx === -1) modelRowIdx = r;
+        } else if (cell0 === 'model code' || cell0 === 'model no') {
           if (legacyModelRowIdx === -1) legacyModelRowIdx = r;
         } else if (cell0 === 'model year' || cell0 === 'my' || cell0 === 'year') {
           if (yearRowIdx === -1) yearRowIdx = r;
@@ -63,8 +90,8 @@ export class ExcelService {
         katashikiRowIdx = legacyModelRowIdx;
       }
 
-      // If Katashiki, Model or Year are found in Column A, it's a Matrix sheet!
-      const metaCount = [katashikiRowIdx, legacyModelRowIdx, yearRowIdx].filter(idx => idx >= 0).length;
+      // If Katashiki, Model, SFX or Year are found in Column A, it's a Matrix sheet!
+      const metaCount = [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, modelRowIdx].filter(idx => idx >= 0).length;
       const firstRowCol0 = String(rawAoA[0]?.[0] || '').trim().toLowerCase();
       const firstRowCol1 = String(rawAoA[0]?.[1] || '').trim().toLowerCase();
 
@@ -75,14 +102,19 @@ export class ExcelService {
         const variantColumns = [];
 
         const metadataRowIndices = new Set(
-          [katashikiRowIdx, legacyModelRowIdx, yearRowIdx].filter(idx => idx >= 0)
+          [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, sfxNameRowIdx, modelRowIdx].filter(idx => idx >= 0)
         );
 
         for (let c = 1; c < totalCols; c++) {
           const colHeader = String(rawAoA[0]?.[c] || '').trim();
           const kataVal = katashikiRowIdx >= 0 ? String(rawAoA[katashikiRowIdx]?.[c] || '').trim() : '';
+          const sfxVal = sfxRowIdx >= 0 ? String(rawAoA[sfxRowIdx]?.[c] || '').trim() : '';
+          const sfxNameVal = sfxNameRowIdx >= 0 ? String(rawAoA[sfxNameRowIdx]?.[c] || '').trim() : '';
+          const modelVal = modelRowIdx >= 0 ? String(rawAoA[modelRowIdx]?.[c] || '').trim() : '';
           const rawYear = yearRowIdx >= 0 ? String(rawAoA[yearRowIdx]?.[c] || '').trim() : '';
           const yearVal = normalizeModelYear(rawYear, '2026');
+
+          const carName = [modelVal, sfxNameVal].filter(Boolean).join(' ').trim();
 
           // Check if this column has ANY non-empty cell in the options rows
           let hasOptionData = false;
@@ -98,8 +130,11 @@ export class ExcelService {
           if (kataVal && hasOptionData) {
             variantColumns.push({
               colIndex: c,
-              colHeader: colHeader || `Option Value ${variantColumns.length + 1}`,
+              colHeader: colHeader || (kataVal ? `${kataVal}${sfxVal ? ` (${sfxVal})` : ''}` : `Option Value ${variantColumns.length + 1}`),
               katashiki: kataVal,
+              sfx: sfxVal,
+              sfxName: sfxNameVal,
+              carName,
               year: yearVal,
             });
           }
@@ -121,6 +156,7 @@ export class ExcelService {
           variantColumns,
           matrixConfig: {
             katashikiRow: katashikiRowIdx >= 0 ? katashikiRowIdx + 1 : 2,
+            sfxRow: sfxRowIdx >= 0 ? sfxRowIdx + 1 : null,
             yearRow: yearRowIdx >= 0 ? yearRowIdx + 1 : null,
             defaultYear: '2026',
           },
@@ -184,13 +220,39 @@ export class ExcelService {
     let katashikiRowIdx = -1;
     let legacyModelRowIdx = -1;
     let yearRowIdx = -1;
+    let sfxRowIdx = -1;
+    let sfxNameRowIdx = -1;
+    let modelRowIdx = -1;
 
     // Scan Column A across all rows for key metadata rows
     for (let r = 0; r < rawAoA.length; r++) {
       const cell0 = String(rawAoA[r]?.[0] || '').trim().toLowerCase();
       if (cell0 === 'katashiki' || cell0 === 'katashiki code') {
         if (katashikiRowIdx === -1) katashikiRowIdx = r;
-      } else if (cell0 === 'model' || cell0 === 'model code' || cell0 === 'model no') {
+      } else if (
+        cell0 === 'sfx order' ||
+        cell0 === 'sfx' ||
+        cell0 === 'sfx no' ||
+        cell0 === 'sfx no.' ||
+        cell0 === 'sfx code' ||
+        cell0 === 'sfx_order' ||
+        cell0 === 'sfx_code' ||
+        cell0.startsWith('sfx order') ||
+        cell0.startsWith('sfx no') ||
+        cell0.startsWith('sfx code')
+      ) {
+        if (sfxRowIdx === -1) sfxRowIdx = r;
+      } else if (
+        cell0 === 'sfx name' ||
+        cell0 === 'sfx_name' ||
+        cell0.startsWith('sfx name') ||
+        cell0 === 'grade' ||
+        cell0 === 'grade name'
+      ) {
+        if (sfxNameRowIdx === -1) sfxNameRowIdx = r;
+      } else if (cell0 === 'model' || cell0 === 'model name' || cell0 === 'car name') {
+        if (modelRowIdx === -1) modelRowIdx = r;
+      } else if (cell0 === 'model code' || cell0 === 'model no') {
         if (legacyModelRowIdx === -1) legacyModelRowIdx = r;
       } else if (cell0 === 'model year' || cell0 === 'my' || cell0 === 'year') {
         if (yearRowIdx === -1) yearRowIdx = r;
@@ -198,6 +260,7 @@ export class ExcelService {
     }
 
     if (matrixConfig.katashikiRow) katashikiRowIdx = matrixConfig.katashikiRow - 1;
+    if (matrixConfig.sfxRow) sfxRowIdx = matrixConfig.sfxRow - 1;
     if (matrixConfig.yearRow) yearRowIdx = matrixConfig.yearRow - 1;
 
     if (katashikiRowIdx === -1 && legacyModelRowIdx >= 0) {
@@ -205,7 +268,7 @@ export class ExcelService {
     }
 
     const metadataRowIndices = new Set(
-      [katashikiRowIdx, legacyModelRowIdx, yearRowIdx].filter(i => i >= 0)
+      [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, sfxNameRowIdx, modelRowIdx].filter(i => i >= 0)
     );
 
     const fallbackYear = String(matrixConfig.defaultYear || '2026').trim();
@@ -220,8 +283,13 @@ export class ExcelService {
     for (let c = 1; c < totalCols; c++) {
       const colHeader = String(rawAoA[0]?.[c] || '').trim();
       const katashiki = katashikiRowIdx >= 0 ? String(rawAoA[katashikiRowIdx]?.[c] || '').trim() : '';
+      const sfx = sfxRowIdx >= 0 ? String(rawAoA[sfxRowIdx]?.[c] || '').trim() : '';
+      const sfxName = sfxNameRowIdx >= 0 ? String(rawAoA[sfxNameRowIdx]?.[c] || '').trim() : '';
+      const modelName = modelRowIdx >= 0 ? String(rawAoA[modelRowIdx]?.[c] || '').trim() : '';
       const rawYear = yearRowIdx >= 0 ? String(rawAoA[yearRowIdx]?.[c] || '').trim() : '';
       const modelYear = normalizeModelYear(rawYear, fallbackYear);
+
+      const carName = [modelName, sfxName].filter(Boolean).join(' ').trim();
 
       // Check if this column has ANY non-empty cell in the options rows
       let hasOptionData = false;
@@ -240,9 +308,12 @@ export class ExcelService {
 
       variants.push({
         colIndex: c,
-        colHeader: colHeader || `Option Value ${variants.length + 1}`,
+        colHeader: colHeader || (katashiki ? `${katashiki}${sfx ? ` (${sfx})` : ''}` : `Option Value ${variants.length + 1}`),
         modelYear,
         katashiki,
+        sfx,
+        sfxName,
+        carName,
         optionsCount: 0,
       });
     }
@@ -254,16 +325,16 @@ export class ExcelService {
       const optionCode = String(rawAoA[r]?.[0] || '').trim();
       if (!optionCode) continue;
 
-      // Ignore any SFX / MODEL rows if present in raw excel files
+      // Ignore any SFX / MODEL / GRADE rows if present in raw excel files
       const normCode = optionCode.toLowerCase().replace(/[\s_-]+/g, '');
-      if (normCode === 'sfx' || normCode === 'sfxorder' || normCode === 'sfxcode') continue;
-      if (normCode === 'model' || normCode === 'modelno' || normCode === 'modelcode') continue;
+      if (normCode.startsWith('sfx') || normCode === 'sfxorder' || normCode === 'sfxcode' || normCode === 'sfxname') continue;
+      if (normCode === 'model' || normCode === 'modelno' || normCode === 'modelcode' || normCode === 'grade') continue;
 
       variants.forEach(variant => {
         const optionValue = String(rawAoA[r]?.[variant.colIndex] || '').trim();
         if (!optionValue) return;
 
-        const uniqueKey = `${variant.modelYear}__${variant.katashiki}__${optionCode}__${optionValue}`.toUpperCase();
+        const uniqueKey = `${variant.modelYear}__${variant.katashiki}__${variant.sfx || ''}__${optionCode}__${optionValue}`.toUpperCase();
 
         if (seenCombos.has(uniqueKey)) {
           duplicateCount++;
@@ -277,6 +348,8 @@ export class ExcelService {
           variantCol: variant.colHeader,
           modelYear: variant.modelYear,
           katashiki: variant.katashiki,
+          sfx: variant.sfx || '',
+          carName: variant.carName || '',
           optionCode,
           optionValue,
         });
@@ -326,6 +399,7 @@ export class ExcelService {
       const rowNum = index + 2;
       const modelYear = String(row[mapping.model_year] || '').trim();
       const katashiki = String(row[mapping.katashiki] || row[mapping.model_code] || '').trim();
+      const sfx = String(row[mapping.sfx] || row[mapping.sfx_order] || row[mapping.sfx_code] || '').trim();
       const optionCode = String(row[mapping.option_code] || '').trim();
       const optionValue = String(row[mapping.option_value] || '').trim();
 
@@ -346,7 +420,7 @@ export class ExcelService {
         return;
       }
 
-      const inMemoryKey = `${modelYear}__${katashiki}__${optionCode}__${optionValue}`.toUpperCase();
+      const inMemoryKey = `${modelYear}__${katashiki}__${sfx}__${optionCode}__${optionValue}`.toUpperCase();
       if (seenCombos.has(inMemoryKey)) {
         duplicateCount++;
         return;
@@ -357,6 +431,7 @@ export class ExcelService {
         rowNum,
         modelYear,
         katashiki,
+        sfx,
         optionCode,
         optionValue,
       });
@@ -379,7 +454,7 @@ export class ExcelService {
     let foundMetadataRows = 0;
     for (let r = 0; r < Math.min(rawAoA.length, 15); r++) {
       const cellText = String(rawAoA[r]?.[0] || '').trim().toLowerCase();
-      if (['model', 'katashiki', 'model year'].some(k => cellText.includes(k))) {
+      if (['model', 'katashiki', 'model year', 'sfx'].some(k => cellText.includes(k))) {
         foundMetadataRows++;
       }
     }
@@ -402,13 +477,21 @@ export class ExcelService {
     }
 
     const findVehicleStmt = db.prepare(`
-      SELECT id FROM vehicle_models 
-      WHERE model_year = ? AND (katashiki = ? OR (katashiki IS NULL AND ? IS NULL))
+      SELECT id, car_name, sfx FROM vehicle_models 
+      WHERE model_year = ? 
+        AND (katashiki = ? OR (katashiki IS NULL AND ? IS NULL))
+        AND (sfx = ? OR (sfx IS NULL AND ? IS NULL) OR (sfx = '' AND ? = ''))
     `);
 
     const insertVehicleStmt = db.prepare(`
-      INSERT INTO vehicle_models (model_year, katashiki)
-      VALUES (?, ?)
+      INSERT INTO vehicle_models (model_year, katashiki, sfx, car_name)
+      VALUES (?, ?, ?, ?)
+    `);
+
+    const updateVehicleCarNameStmt = db.prepare(`
+      UPDATE vehicle_models 
+      SET car_name = ? 
+      WHERE id = ? AND (car_name IS NULL OR car_name = '')
     `);
 
     const insertTechnicalDataStmt = db.prepare(`
@@ -434,23 +517,30 @@ export class ExcelService {
 
     const transaction = db.transaction(() => {
       allRecords.forEach((record) => {
-        const { modelYear, katashiki, optionCode, optionValue } = record;
+        const { modelYear, katashiki, sfx, carName, optionCode, optionValue } = record;
 
-        const vKey = `${modelYear}__${katashiki || ''}`;
+        const cleanSfx = (sfx || '').trim();
+        const vKey = `${modelYear}__${katashiki || ''}__${cleanSfx}`;
         let vehicleId = vehicleCache.get(vKey);
 
         if (!vehicleId) {
           const existing = findVehicleStmt.get(
             modelYear,
-            katashiki || null, katashiki || null
+            katashiki || null, katashiki || null,
+            cleanSfx, cleanSfx, cleanSfx
           );
 
           if (existing) {
             vehicleId = existing.id;
+            if (carName && (!existing.car_name || existing.car_name.trim() === '')) {
+              updateVehicleCarNameStmt.run(carName, vehicleId);
+            }
           } else {
             const insertResult = insertVehicleStmt.run(
               modelYear,
-              katashiki || null
+              katashiki || null,
+              cleanSfx,
+              carName || null
             );
             vehicleId = insertResult.lastInsertRowid;
           }

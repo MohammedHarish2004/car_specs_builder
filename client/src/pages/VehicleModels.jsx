@@ -17,22 +17,34 @@ import {
   Save,
   Check,
   FileText,
-  Sparkles
+  Sparkles,
+  RotateCcw
 } from 'lucide-react';
 import { api } from '../api/client';
+import SearchableSelect from '../components/SearchableSelect';
 
 export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen = false }) {
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
-  const [filters, setFilters] = useState({ years: [] });
+  const [selectedBaseModel, setSelectedBaseModel] = useState('');
+  const [selectedKatashiki, setSelectedKatashiki] = useState('');
+  const [selectedSfx, setSelectedSfx] = useState('');
+  const [filters, setFilters] = useState({
+    years: [],
+    katashikis: [],
+    baseModels: [],
+    sfxList: [],
+    vehicleModels: []
+  });
 
   // Edit Modal State
   const [editingVehicle, setEditingVehicle] = useState(null);
   const [editForm, setEditForm] = useState({
     model_year: '',
     katashiki: '',
+    sfx: '',
     car_name: '',
     car_description: '',
   });
@@ -50,6 +62,9 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       const res = await api.getVehicles({
         search,
         modelYear: selectedYear,
+        baseModel: selectedBaseModel,
+        katashiki: selectedKatashiki,
+        sfx: selectedSfx,
       });
       if (res.success) {
         setVehicles(res.data);
@@ -81,7 +96,172 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       fetchVehicles();
     }, 200);
     return () => clearTimeout(timer);
-  }, [search, selectedYear]);
+  }, [search, selectedYear, selectedBaseModel, selectedKatashiki, selectedSfx]);
+
+  // Master vehicles list used for populating cascading dropdowns
+  const masterList = (filters.vehicleModels && filters.vehicleModels.length > 0)
+    ? filters.vehicleModels
+    : vehicles.map((v) => ({
+        ...v,
+        base_model: v.katashiki && v.katashiki.includes('-')
+          ? v.katashiki.split('-')[0].trim()
+          : (v.katashiki || '').trim(),
+        sfx: (v.sfx || '').trim()
+      }));
+
+  // 1. Model Year Options
+  const yearOptions = [
+    { value: '', label: 'All Model Years' },
+    ...(filters.years || []).map((y) => ({
+      value: String(y),
+      label: String(y),
+    })),
+  ];
+
+  // 2. Base Model Options (1st digit/prefix, e.g. GGN225L)
+  const availableBaseModels = Array.from(
+    new Set(
+      masterList
+        .filter((v) => !selectedYear || String(v.model_year) === String(selectedYear))
+        .map((v) => v.base_model)
+        .filter(Boolean)
+    )
+  ).sort();
+
+  const baseModelOptions = [
+    { value: '', label: 'All Base Models' },
+    ...availableBaseModels.map((bm) => {
+      const count = masterList.filter(
+        (v) => (!selectedYear || String(v.model_year) === String(selectedYear)) && v.base_model === bm
+      ).length;
+      return {
+        value: bm,
+        label: `${bm} (${count})`,
+      };
+    }),
+  ];
+
+  // 3. Full Katashiki Options (2nd box with both numbers, e.g. GGN225L-DTTHKV)
+  // If selectedBaseModel is chosen, ONLY show Katashikis starting with that base model!
+  const availableKatashikis = Array.from(
+    new Set(
+      masterList
+        .filter((v) => {
+          if (selectedYear && String(v.model_year) !== String(selectedYear)) return false;
+          if (selectedBaseModel && v.base_model !== selectedBaseModel) return false;
+          return true;
+        })
+        .map((v) => v.katashiki?.trim())
+        .filter(Boolean)
+    )
+  ).sort();
+
+  const katashikiOptions = [
+    {
+      value: '',
+      label: selectedBaseModel ? `All ${selectedBaseModel} Models` : 'All Full Models (Both Numbers)'
+    },
+    ...availableKatashikis.map((k) => {
+      const match = masterList.find((v) => v.katashiki === k);
+      const name = match?.car_name ? ` — ${match.car_name}` : '';
+      return {
+        value: k,
+        label: `${k}${name}`,
+      };
+    }),
+  ];
+
+  // 4. SFX Options (SearchableSelect)
+  const availableSfxList = Array.from(
+    new Set(
+      masterList
+        .filter((v) => {
+          if (selectedYear && String(v.model_year) !== String(selectedYear)) return false;
+          if (selectedBaseModel && v.base_model !== selectedBaseModel) return false;
+          if (selectedKatashiki && v.katashiki !== selectedKatashiki) return false;
+          return true;
+        })
+        .map((v) => v.sfx?.trim())
+        .filter(Boolean)
+    )
+  ).sort();
+
+  const sfxOptions = [
+    { value: '', label: 'All SFX Nos.' },
+    ...availableSfxList.map((s) => ({
+      value: s,
+      label: `SFX: ${s}`,
+    })),
+  ];
+
+  const handleYearChange = (newYear) => {
+    setSelectedYear(newYear);
+    if (newYear) {
+      if (selectedKatashiki) {
+        const stillValid = masterList.some(
+          (v) => String(v.model_year) === String(newYear) && v.katashiki === selectedKatashiki
+        );
+        if (!stillValid) setSelectedKatashiki('');
+      }
+      if (selectedBaseModel) {
+        const stillValid = masterList.some(
+          (v) => String(v.model_year) === String(newYear) && v.base_model === selectedBaseModel
+        );
+        if (!stillValid) setSelectedBaseModel('');
+      }
+      if (selectedSfx) {
+        const stillValid = masterList.some(
+          (v) => String(v.model_year) === String(newYear) && v.sfx === selectedSfx
+        );
+        if (!stillValid) setSelectedSfx('');
+      }
+    }
+  };
+
+  const handleBaseModelChange = (newBaseModel) => {
+    setSelectedBaseModel(newBaseModel);
+    if (selectedKatashiki && newBaseModel) {
+      const match = masterList.find((v) => v.katashiki === selectedKatashiki);
+      if (match && match.base_model !== newBaseModel) {
+        setSelectedKatashiki('');
+      }
+    }
+    if (selectedSfx && newBaseModel) {
+      const sfxValid = masterList.some(
+        (v) => v.base_model === newBaseModel && v.sfx === selectedSfx
+      );
+      if (!sfxValid) setSelectedSfx('');
+    }
+  };
+
+  const handleKatashikiChange = (newKatashiki) => {
+    setSelectedKatashiki(newKatashiki);
+    if (newKatashiki) {
+      const match = masterList.find((v) => v.katashiki === newKatashiki);
+      const prefix = match ? match.base_model : (newKatashiki.includes('-') ? newKatashiki.split('-')[0].trim() : '');
+      if (prefix && prefix !== selectedBaseModel) {
+        setSelectedBaseModel(prefix);
+      }
+      if (selectedSfx) {
+        const sfxValid = masterList.some(
+          (v) => v.katashiki === newKatashiki && v.sfx === selectedSfx
+        );
+        if (!sfxValid) setSelectedSfx('');
+      }
+    }
+  };
+
+  const handleClearAllFilters = () => {
+    setSearch('');
+    setSelectedYear('');
+    setSelectedBaseModel('');
+    setSelectedKatashiki('');
+    setSelectedSfx('');
+  };
+
+  const hasActiveFilters = Boolean(
+    search || selectedYear || selectedBaseModel || selectedKatashiki || selectedSfx
+  );
 
   // Handle local typing in table row for Car Name & Description
   const handleRowChange = (id, field, value) => {
@@ -132,6 +312,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     setEditForm({
       model_year: v.model_year,
       katashiki: v.katashiki || '',
+      sfx: v.sfx || '',
       car_name: v.car_name || '',
       car_description: v.car_description || '',
     });
@@ -182,52 +363,129 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      {/* Header & Filter Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-panel rounded-2xl p-5 shadow-xl border border-slate-800">
-        <div>
-          <h2 className="text-base font-bold text-white flex items-center gap-2">
-            <Car size={18} className="text-emerald-400" />
-            Vehicle Model Directory
-          </h2>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Type marketing <strong className="text-amber-400">Car Name</strong> and{' '}
-            <strong className="text-amber-400">Car Description</strong> directly in each row to display on customer PDF spec sheets.
-          </p>
+      {/* Header & Cascading Filter Controls */}
+      <div className="glass-panel rounded-2xl p-5 shadow-xl border border-slate-800 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3.5 border-b border-slate-800/80">
+          <div>
+            <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <Car size={18} className="text-emerald-400" />
+              Vehicle Model Directory
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Type marketing <strong className="text-amber-400">Car Name</strong> and{' '}
+              <strong className="text-amber-400">Car Description</strong> directly in each row to display on customer PDF spec sheets.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearAllFilters}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors shadow-sm"
+                title="Reset all active filters"
+              >
+                <RotateCcw size={13} className="text-amber-400" />
+                <span>Reset Filters</span>
+              </button>
+            )}
+            <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400 font-medium">
+              Showing <strong className="text-emerald-400 font-bold">{vehicles.length}</strong> vehicles
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                fetchVehicles();
+                fetchFilters();
+              }}
+              className="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors"
+              title="Refresh Table & Filters"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin text-emerald-400' : ''} />
+            </button>
+          </div>
         </div>
 
-        {/* Search & Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative min-w-[240px]">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search Katashiki, Car Name..."
-              className="w-full bg-slate-900 border border-slate-700/80 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors"
+        {/* 5-Column Search & Cascading Filter Controls Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 items-end">
+          {/* 1. Global Search */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              Search Text
+            </label>
+            <div className="relative">
+              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search Katashiki, SFX, Name..."
+                className="w-full bg-slate-900 border border-slate-700/80 focus:border-emerald-500 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition-colors"
+              />
+            </div>
+          </div>
+
+          {/* 2. Model Year Filter */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+              Model Year
+            </label>
+            <SearchableSelect
+              options={yearOptions}
+              value={selectedYear}
+              onChange={handleYearChange}
+              placeholder="All Model Years"
+              isClearable={true}
             />
           </div>
 
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(e.target.value)}
-            className="bg-slate-900 border border-slate-700/80 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500"
-          >
-            <option value="">All Model Years</option>
-            {filters.years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
+          {/* 3. Base Model / Prefix Filter (e.g. GGN225L) */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>1. Base Model</span>
+              <span className="text-[10px] text-emerald-400 font-mono font-bold">e.g. GGN225L</span>
+            </label>
+            <SearchableSelect
+              options={baseModelOptions}
+              value={selectedBaseModel}
+              onChange={handleBaseModelChange}
+              placeholder="All Base Models"
+              isClearable={true}
+              isMono={true}
+            />
+          </div>
 
-          <button
-            onClick={fetchVehicles}
-            className="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors"
-            title="Refresh Table"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin text-emerald-400' : ''} />
-          </button>
+          {/* 4. Full Katashiki Filter (e.g. GGN225L-DTTHKV) */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>2. Full Model</span>
+              <span className="text-[10px] text-teal-400 font-mono font-bold">Both Numbers</span>
+            </label>
+            <SearchableSelect
+              options={katashikiOptions}
+              value={selectedKatashiki}
+              onChange={handleKatashikiChange}
+              placeholder="All Full Models"
+              isClearable={true}
+              isMono={true}
+            />
+          </div>
+
+          {/* 5. SFX No. Filter (SearchableSelect) */}
+          <div>
+            <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>3. SFX No.</span>
+              <span className="text-[10px] text-amber-400 font-mono font-bold">e.g. L8</span>
+            </label>
+            <SearchableSelect
+              options={sfxOptions}
+              value={selectedSfx}
+              onChange={(val) => setSelectedSfx(val)}
+              placeholder="All SFX Nos."
+              isClearable={true}
+              isMono={true}
+            />
+          </div>
         </div>
       </div>
 
@@ -238,6 +496,9 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <thead className="bg-slate-950/80 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="py-3.5 px-4 min-w-[140px]">Katashiki (Model)</th>
+                <th className="py-3.5 px-3 min-w-[85px] text-center">
+                  <span className="text-amber-300 font-bold">SFX No.</span>
+                </th>
                 <th className="py-3.5 px-3 min-w-[220px]">
                   <span className="flex items-center gap-1.5 text-amber-300">
                     <FileText size={13} />
@@ -259,7 +520,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <tbody className="divide-y divide-slate-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-slate-400">
+                  <td colSpan="8" className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <RefreshCw size={16} className="animate-spin text-emerald-400" />
                       Loading vehicle models...
@@ -268,7 +529,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 </tr>
               ) : vehicles.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-slate-400">
+                  <td colSpan="8" className="py-12 text-center text-slate-400">
                     No vehicle records found matching your filters.
                   </td>
                 </tr>
@@ -280,8 +541,26 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                       {/* Model No (Katashiki) */}
                       <td className="py-3 px-4 font-mono">
                         <div className="font-bold text-white text-xs">
-                          {v.katashiki || '-'}
+                          {v.katashiki && v.katashiki.includes('-') ? (
+                            <div className="flex items-center gap-0.5">
+                              <span className="text-emerald-400 font-bold">{v.katashiki.split('-')[0]}</span>
+                              <span className="text-slate-300">-{v.katashiki.split('-').slice(1).join('-')}</span>
+                            </div>
+                          ) : (
+                            <span>{v.katashiki || '-'}</span>
+                          )}
                         </div>
+                      </td>
+
+                      {/* SFX No */}
+                      <td className="py-3 px-3 text-center">
+                        {v.sfx ? (
+                          <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono font-bold text-xs inline-block shadow-sm">
+                            {v.sfx}
+                          </span>
+                        ) : (
+                          <span className="text-slate-600 font-mono text-xs">—</span>
+                        )}
                       </td>
 
                       {/* Manual Typing: Car Name for PDF */}
@@ -425,7 +704,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 <div>
                   <label className="block text-amber-300 font-bold mb-1 flex items-center gap-1.5">
                     <FileText size={13} />
-                    Car Marketing Name (Printed on PDF Title)
+                    Car Marketing Name (PDF Title)
                   </label>
                   <input
                     type="text"
@@ -439,7 +718,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 <div>
                   <label className="block text-amber-300 font-bold mb-1 flex items-center gap-1.5">
                     <Sparkles size={13} />
-                    Car Marketing Description (Printed on PDF Summary)
+                    Car Marketing Description (PDF Summary)
                   </label>
                   <textarea
                     rows={2}
@@ -451,8 +730,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 </div>
               </div>
 
-              {/* Model Year & Katashiki (Model) */}
-              <div className="grid grid-cols-2 gap-3">
+              {/* Model Year, Katashiki (Model), and SFX No. */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-slate-300 font-semibold mb-1">Model Year *</label>
                   <input
@@ -472,6 +751,17 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                     value={editForm.katashiki}
                     onChange={(e) => setEditForm({ ...editForm, katashiki: e.target.value })}
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-amber-300 font-semibold mb-1">SFX No. (Order)</label>
+                  <input
+                    type="text"
+                    value={editForm.sfx || ''}
+                    onChange={(e) => setEditForm({ ...editForm, sfx: e.target.value.toUpperCase() })}
+                    placeholder="e.g. CM, CS"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono font-bold focus:border-amber-500 focus:outline-none"
                   />
                 </div>
               </div>

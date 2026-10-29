@@ -18,6 +18,7 @@ router.get('/vehicles', (req, res) => {
       SELECT 
         v.id,
         v.katashiki,
+        v.sfx,
         v.model_year,
         v.car_name,
         v.car_description,

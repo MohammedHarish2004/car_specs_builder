@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
@@ -30,6 +30,19 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
   const [search, setSearch] = useState('');
   const [selectedType, setSelectedType] = useState('All');
 
+  // Keyboard navigation & active row
+  const [activeItemIndex, setActiveItemIndex] = useState(0);
+  const inputRefs = useRef([]);
+
+  // Multi-select & Bulk Delete State
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // Delete All State
+  const [showDeleteAllModal, setShowDeleteAllModal] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
+
   // Add Modal State
   const [showAddModal, setShowAddModal] = useState(false);
   const [newRule, setNewRule] = useState({
@@ -53,6 +66,9 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
         setItems(res.items.map(i => ({ ...i, _isDirty: false })));
         setOriginalItems(JSON.parse(JSON.stringify(res.items)));
         if (res.stats) setStats(res.stats);
+        // Prune any selected IDs no longer in list
+        setSelectedIds(prev => new Set([...prev].filter(id => res.items.some(i => i.id === id))));
+        inputRefs.current = [];
       }
     } catch (err) {
       if (showToast) {
@@ -70,6 +86,149 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
   useEffect(() => {
     loadDictionary();
   }, [search, selectedType]);
+
+  // Up / Down arrow keyboard navigation for dictionary items
+  const focusDictionaryRow = (targetIndex) => {
+    if (!items || items.length === 0) return;
+    const clampedIndex = Math.max(0, Math.min(targetIndex, items.length - 1));
+    setActiveItemIndex(clampedIndex);
+
+    requestAnimationFrame(() => {
+      const targetInput = inputRefs.current[clampedIndex];
+      if (targetInput) {
+        targetInput.focus();
+        targetInput.select();
+        targetInput.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+  };
+
+  const handleDictionaryInputKeyDown = (e, index) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      focusDictionaryRow(index + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      focusDictionaryRow(index - 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        focusDictionaryRow(index - 1);
+      } else {
+        focusDictionaryRow(index + 1);
+      }
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      focusDictionaryRow(index + 5);
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      focusDictionaryRow(index - 5);
+    }
+  };
+
+  // Adjust activeItemIndex if items length shrinks
+  useEffect(() => {
+    if (activeItemIndex >= items.length && items.length > 0) {
+      setActiveItemIndex(0);
+    }
+  }, [items.length]);
+
+  // Global Ctrl+S shortcut to save active dirty item
+  useEffect(() => {
+    const handleGlobalKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        if (items[activeItemIndex]?._isDirty) {
+          handleSaveItem(activeItemIndex);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [items, activeItemIndex]);
+
+  // Selection toggle handlers
+  const toggleSelectAll = () => {
+    if (selectedIds.size === items.length && items.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(items.map(i => i.id)));
+    }
+  };
+
+  const toggleSelectItem = (id) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  // Bulk Delete Selected items
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    try {
+      setBulkDeleting(true);
+      const idsArray = Array.from(selectedIds);
+      const res = await api.deleteDictionaryBulk(idsArray);
+      if (res.success) {
+        setSelectedIds(new Set());
+        setShowBulkDeleteModal(false);
+        loadDictionary();
+        if (showToast) {
+          showToast({
+            type: 'success',
+            title: 'Bulk Delete Complete',
+            message: res.message || `Deleted ${idsArray.length} dictionary rules.`
+          });
+        }
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({
+          type: 'error',
+          title: 'Bulk Delete Failed',
+          message: err.message
+        });
+      }
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  // Delete All items
+  const handleDeleteAll = async () => {
+    try {
+      setDeletingAll(true);
+      const res = await api.deleteAllDictionary();
+      if (res.success) {
+        setSelectedIds(new Set());
+        setShowDeleteAllModal(false);
+        loadDictionary();
+        if (showToast) {
+          showToast({
+            type: 'success',
+            title: 'Dictionary Cleared',
+            message: res.message || 'All specification dictionary rules permanently deleted.'
+          });
+        }
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({
+          type: 'error',
+          title: 'Delete All Failed',
+          message: err.message
+        });
+      }
+    } finally {
+      setDeletingAll(false);
+    }
+  };
 
   // Handle inline description change
   const handleDescriptionChange = (index, value) => {
@@ -239,7 +398,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
   };
 
   return (
-    <div className={`space-y-4 animate-in fade-in duration-200 ${isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}`}>
+    <div className="space-y-4 animate-in fade-in duration-200 w-full">
       {/* Top Header Card */}
       <div className="glass-panel rounded-2xl p-5 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-3">
@@ -270,6 +429,16 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
             >
               <RefreshCw size={13} className={syncing ? 'animate-spin text-purple-400' : 'text-slate-400'} />
               <span>{syncing ? 'Syncing...' : 'Sync to Vehicles'}</span>
+            </button>
+
+            <button
+              onClick={() => setShowDeleteAllModal(true)}
+              disabled={items.length === 0 && (stats.total || 0) === 0}
+              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:border-rose-500/50 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-40"
+              title="Delete all dictionary rules permanently"
+            >
+              <Trash2 size={13} className="text-rose-400" />
+              <span>Delete All</span>
             </button>
           </div>
         </div>
@@ -341,21 +510,61 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
 
       {/* Dictionary Table Card */}
       <div className="glass-panel rounded-2xl p-5 shadow-xl space-y-3">
-        <div className="flex items-center justify-between text-xs text-slate-400">
-          <div>
-            Showing <strong className="text-white">{items.length}</strong> matching dictionary rules
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
+          <div className="flex items-center gap-3">
+            <span>
+              Showing <strong className="text-white">{items.length}</strong> matching dictionary rules
+            </span>
+            {selectedIds.size > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-bold text-[11px] flex items-center gap-1.5 animate-in fade-in">
+                <CheckCircle2 size={12} className="text-purple-400" />
+                <span>{selectedIds.size} selected</span>
+              </span>
+            )}
           </div>
-          {loading && <span className="text-purple-400 text-xs animate-pulse">Loading dictionary...</span>}
+
+          <div className="flex items-center gap-2">
+            {selectedIds.size > 0 && (
+              <div className="flex items-center gap-2 animate-in fade-in zoom-in-95">
+                <button
+                  onClick={() => setShowBulkDeleteModal(true)}
+                  className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-900/30 transition-all active:scale-95"
+                >
+                  <Trash2 size={13} />
+                  <span>Delete Selected ({selectedIds.size})</span>
+                </button>
+                <button
+                  onClick={() => setSelectedIds(new Set())}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition-colors"
+                >
+                  Deselect
+                </button>
+              </div>
+            )}
+            {loading && <span className="text-purple-400 text-xs animate-pulse">Loading dictionary...</span>}
+          </div>
         </div>
 
         <div className={`overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 ${isFullScreen ? 'max-h-[calc(100vh-230px)]' : 'max-h-[620px]'} overflow-y-auto`}>
           <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="bg-slate-900/90 text-slate-400 text-[11px] uppercase tracking-wider sticky top-0 z-10 border-b border-slate-800">
               <tr>
+                <th className="py-3 px-3 w-10 text-center shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={items.length > 0 && selectedIds.size === items.length}
+                    ref={(el) => {
+                      if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < items.length;
+                    }}
+                    onChange={toggleSelectAll}
+                    title={selectedIds.size === items.length ? "Deselect All" : "Select All"}
+                    className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500 accent-purple-600 cursor-pointer"
+                  />
+                </th>
                 <th className="py-3 px-3 w-12 text-center shrink-0">Sr #</th>
                 <th className="py-3 px-4 w-44 min-w-[140px] text-emerald-400">Option Code</th>
                 <th className="py-3 px-4 w-48 min-w-[160px] max-w-[220px] text-slate-200">Option Value</th>
-                <th className="py-3 px-4 min-w-[320px] text-teal-300">Specification Details (Customer Description)</th>
+                <th className="py-3 px-4 min-w-[320px] text-teal-300">Specification Details (Customer)</th>
                 <th className="py-3 px-4 w-36 min-w-[135px] text-center whitespace-nowrap">Option Type</th>
                 <th className="py-3 px-3 w-24 text-center shrink-0">Actions</th>
               </tr>
@@ -363,7 +572,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
             <tbody className="divide-y divide-slate-800/60 text-slate-300">
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="py-12 text-center text-slate-400 space-y-2">
+                  <td colSpan="7" className="py-12 text-center text-slate-400 space-y-2">
                     <p className="font-semibold text-slate-300">No dictionary rules found.</p>
                     <p className="text-xs">Add a new rule or save options from Model Specification Master with "Save to Reusable Dictionary" checked.</p>
                   </td>
@@ -373,9 +582,21 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                   <tr
                     key={item.id}
                     className={`transition-colors group ${
-                      item._isDirty ? 'bg-purple-950/25' : 'hover:bg-slate-800/30'
+                      selectedIds.has(item.id)
+                        ? 'bg-purple-950/40 border-l-2 border-l-purple-500'
+                        : item._isDirty
+                        ? 'bg-purple-950/25'
+                        : 'hover:bg-slate-800/30'
                     }`}
                   >
+                    <td className="py-2.5 px-3 text-center shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(item.id)}
+                        onChange={() => toggleSelectItem(item.id)}
+                        className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500 accent-purple-600 cursor-pointer"
+                      />
+                    </td>
                     <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px] shrink-0">
                       {idx + 1}
                     </td>
@@ -552,6 +773,93 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Bulk Delete Selected Modal */}
+      {showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-500/30 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <Trash2 size={20} className="text-rose-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">Delete Selected Rules</h3>
+                <p className="text-xs text-slate-400">Multi-item permanent deletion</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete <strong className="text-rose-400 font-bold">{selectedIds.size}</strong> selected dictionary rule{selectedIds.size > 1 ? 's' : ''}? This action cannot be undone.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteModal(false)}
+                disabled={bulkDeleting}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                disabled={bulkDeleting}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+              >
+                <Trash2 size={13} className={bulkDeleting ? 'animate-spin' : ''} />
+                <span>{bulkDeleting ? 'Deleting...' : `Delete ${selectedIds.size} Rules`}</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Delete All Modal */}
+      {showDeleteAllModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-500/50 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/40 flex items-center justify-center shrink-0">
+                <AlertCircle size={20} className="text-rose-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">Delete All Dictionary Rules</h3>
+                <p className="text-xs text-rose-400 font-semibold">Danger: Irreversible Action</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Are you sure you want to delete <strong className="text-rose-400 font-bold">ALL {stats.total || items.length}</strong> rules in the Specification Dictionary?
+            </p>
+            <p className="text-[11px] text-slate-400 bg-rose-950/30 border border-rose-900/40 rounded-xl p-3">
+              This will completely wipe all universal mappings from the dictionary database. Existing vehicle specifications already saved on vehicle models will remain intact.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowDeleteAllModal(false)}
+                disabled={deletingAll}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteAll}
+                disabled={deletingAll}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-900/40 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+              >
+                <Trash2 size={13} className={deletingAll ? 'animate-spin' : ''} />
+                <span>{deletingAll ? 'Clearing All...' : 'Confirm Delete All'}</span>
+              </button>
+            </div>
           </div>
         </div>,
         document.body

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Sliders,
   Search,
@@ -13,7 +14,8 @@ import {
   Sparkles,
   BookOpen,
   ArrowRight,
-  FileText
+  FileText,
+  Trash2
 } from 'lucide-react';
 import { api } from '../api/client';
 import SearchableSelect from '../components/SearchableSelect';
@@ -30,10 +32,12 @@ export default function ModelSpecMaster({
   const [filterOptions, setFilterOptions] = useState({
     years: [],
     katashikis: [],
+    vehicleModels: [],
   });
 
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedKatashiki, setSelectedKatashiki] = useState('');
+  const [selectedVehicleId, setSelectedVehicleId] = useState('');
 
   // Loaded Vehicle & Specifications State
   const [vehicle, setVehicle] = useState(null);
@@ -43,31 +47,47 @@ export default function ModelSpecMaster({
   const [saving, setSaving] = useState(false);
   const [syncDictionary, setSyncDictionary] = useState(true);
 
+  // Delete & Multi-select State
+  const [selectedSpecIds, setSelectedSpecIds] = useState(new Set());
+  const [deletingSpec, setDeletingSpec] = useState(null);
+  const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   // Table Filters & Search
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('All');
+
+  // Keyboard navigation & active row
+  const [activeSpecIndex, setActiveSpecIndex] = useState(0);
+  const inputRefs = useRef([]);
 
   // Load available filters on mount
   const loadFilters = async (overrideParams = {}) => {
     try {
       const yearToUse = overrideParams.modelYear !== undefined ? overrideParams.modelYear : selectedYear;
-      const kataToUse = overrideParams.katashiki !== undefined ? overrideParams.katashiki : selectedKatashiki;
 
       const res = await api.getSpecFilters({
         modelYear: yearToUse,
-        katashiki: kataToUse,
       });
       if (res.success) {
         setFilterOptions(res.filters);
         // Default to first year if none selected
         let activeYear = selectedYear;
-        if (!activeYear && res.filters.years.length > 0) {
+        if (!activeYear && res.filters.years && res.filters.years.length > 0) {
           activeYear = res.filters.years[0];
           setSelectedYear(activeYear);
         }
-        // If no Katashiki selected yet, pick the first
-        if (!selectedKatashiki && res.filters.katashikis.length > 0) {
-          setSelectedKatashiki(res.filters.katashikis[0]);
+
+        // If no vehicle selected yet, pick first vehicle variant for the active year
+        if (!selectedVehicleId && res.filters.vehicleModels && res.filters.vehicleModels.length > 0) {
+          const matchingModels = activeYear
+            ? res.filters.vehicleModels.filter((m) => String(m.model_year) === String(activeYear))
+            : res.filters.vehicleModels;
+          const first = matchingModels[0] || res.filters.vehicleModels[0];
+          if (first) {
+            setSelectedVehicleId(String(first.id));
+            setSelectedKatashiki(first.katashiki);
+          }
         }
       }
     } catch (err) {
@@ -85,24 +105,38 @@ export default function ModelSpecMaster({
     try {
       const res = await api.getSpecFilters({
         modelYear: newYear,
-        katashiki: '',
       });
       if (res.success) {
         setFilterOptions(res.filters);
-        const availableKatas = res.filters.katashikis || [];
-        const nextKata = availableKatas.includes(selectedKatashiki)
-          ? selectedKatashiki
-          : (availableKatas[0] || '');
-        setSelectedKatashiki(nextKata);
+        const modelsForYear = (res.filters.vehicleModels || []).filter(
+          (v) => String(v.model_year) === String(newYear)
+        );
+        const currentStillValid = modelsForYear.some((v) => String(v.id) === String(selectedVehicleId));
+        if (!currentStillValid) {
+          if (modelsForYear.length > 0) {
+            setSelectedVehicleId(String(modelsForYear[0].id));
+            setSelectedKatashiki(modelsForYear[0].katashiki);
+          } else {
+            setSelectedVehicleId('');
+            setSelectedKatashiki('');
+          }
+        }
       }
     } catch (err) {
       console.error(err);
     }
   };
 
-  // Handle Katashiki (Model) change
-  const handleKatashikiChange = (newKatashiki) => {
-    setSelectedKatashiki(newKatashiki);
+  // Handle vehicle selection
+  const handleVehicleSelect = (vehicleId) => {
+    setSelectedVehicleId(String(vehicleId));
+    const found = (filterOptions.vehicleModels || []).find((v) => String(v.id) === String(vehicleId));
+    if (found) {
+      setSelectedKatashiki(found.katashiki);
+      if (found.model_year && String(found.model_year) !== String(selectedYear)) {
+        setSelectedYear(found.model_year);
+      }
+    }
   };
 
   // If a vehicle was passed from Vehicle Models directory
@@ -110,11 +144,11 @@ export default function ModelSpecMaster({
     if (selectedVehicle) {
       setSelectedYear(selectedVehicle.model_year);
       setSelectedKatashiki(selectedVehicle.katashiki || '');
+      setSelectedVehicleId(String(selectedVehicle.id));
 
       api.getSpecFilters({
         modelYear: selectedVehicle.model_year,
-        katashiki: selectedVehicle.katashiki || '',
-      }).then(res => {
+      }).then((res) => {
         if (res.success) {
           setFilterOptions(res.filters);
         }
@@ -126,10 +160,13 @@ export default function ModelSpecMaster({
 
   // Fetch Details action
   const fetchDetails = async (explicitVehicleId = null) => {
+    const idToFetch = explicitVehicleId || selectedVehicleId;
+    if (!idToFetch && (!selectedYear || !selectedKatashiki)) return;
+
     try {
       setLoading(true);
-      const params = explicitVehicleId
-        ? { vehicleId: explicitVehicleId }
+      const params = idToFetch
+        ? { vehicleId: idToFetch }
         : {
             modelYear: selectedYear,
             katashiki: selectedKatashiki,
@@ -138,8 +175,14 @@ export default function ModelSpecMaster({
       const res = await api.getSpecifications(params);
       if (res.success) {
         setVehicle(res.vehicle);
-        setSpecifications(res.specifications.map(s => ({ ...s })));
-        setOriginalSpecs(res.specifications.map(s => ({ ...s })));
+        setSelectedVehicleId(String(res.vehicle.id));
+        setSelectedKatashiki(res.vehicle.katashiki);
+        setSelectedYear(res.vehicle.model_year);
+        setSpecifications(res.specifications.map((s) => ({ ...s })));
+        setOriginalSpecs(res.specifications.map((s) => ({ ...s })));
+        setSelectedSpecIds(new Set());
+        setActiveSpecIndex(0);
+        inputRefs.current = [];
       }
     } catch (err) {
       if (showToast) {
@@ -147,6 +190,86 @@ export default function ModelSpecMaster({
       }
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Spec Selection Handlers
+  const toggleSelectAllSpecs = () => {
+    if (selectedSpecIds.size === filteredSpecs.length && filteredSpecs.length > 0) {
+      setSelectedSpecIds(new Set());
+    } else {
+      setSelectedSpecIds(new Set(filteredSpecs.map((s) => s.id)));
+    }
+  };
+
+  const toggleSelectSpec = (id) => {
+    setSelectedSpecIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  // Delete Single Specification
+  const handleConfirmDeleteSingle = async () => {
+    if (!deletingSpec) return;
+    try {
+      setIsDeleting(true);
+      const res = await api.deleteSpecification(deletingSpec.id);
+      if (res.success) {
+        setSpecifications((prev) => prev.filter((s) => s.id !== deletingSpec.id));
+        setOriginalSpecs((prev) => prev.filter((s) => s.id !== deletingSpec.id));
+        setSelectedSpecIds((prev) => {
+          const next = new Set(prev);
+          next.delete(deletingSpec.id);
+          return next;
+        });
+        const deletedName = `${deletingSpec.option_code} - ${deletingSpec.option_value}`;
+        setDeletingSpec(null);
+        if (showToast) {
+          showToast({
+            type: 'success',
+            title: 'Option Deleted',
+            message: `Removed "${deletedName}" from this vehicle.`,
+          });
+        }
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({ type: 'error', title: 'Delete Failed', message: err.message });
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Delete Selected Specifications (Bulk)
+  const handleConfirmDeleteBulk = async () => {
+    if (selectedSpecIds.size === 0) return;
+    try {
+      setIsDeleting(true);
+      const idsArray = Array.from(selectedSpecIds);
+      const res = await api.deleteSpecificationsBulk(idsArray);
+      if (res.success) {
+        setSpecifications((prev) => prev.filter((s) => !selectedSpecIds.has(s.id)));
+        setOriginalSpecs((prev) => prev.filter((s) => !selectedSpecIds.has(s.id)));
+        setSelectedSpecIds(new Set());
+        setShowBulkDeleteModal(false);
+        if (showToast) {
+          showToast({
+            type: 'success',
+            title: 'Options Deleted',
+            message: `Removed ${idsArray.length} options from this vehicle.`,
+          });
+        }
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({ type: 'error', title: 'Bulk Delete Failed', message: err.message });
+      }
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -239,8 +362,68 @@ export default function ModelSpecMaster({
     return matchesSearch && matchesType;
   });
 
+  // Up / Down keyboard navigation for specs
+  const focusSpecRow = (targetIndex) => {
+    if (!filteredSpecs || filteredSpecs.length === 0) return;
+    const clampedIndex = Math.max(0, Math.min(targetIndex, filteredSpecs.length - 1));
+    setActiveSpecIndex(clampedIndex);
+
+    requestAnimationFrame(() => {
+      const targetInput = inputRefs.current[clampedIndex];
+      if (targetInput) {
+        targetInput.focus();
+        targetInput.select();
+        targetInput.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
+  };
+
+  const handleSpecInputKeyDown = (e, index) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      focusSpecRow(index + 1);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      focusSpecRow(index - 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        focusSpecRow(index - 1);
+      } else {
+        focusSpecRow(index + 1);
+      }
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      focusSpecRow(index + 5);
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      focusSpecRow(index - 5);
+    }
+  };
+
+  // Keyboard shortcut Ctrl+S / Cmd+S to quickly save changes
+  useEffect(() => {
+    const handleGlobalKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        if (hasUnsavedChanges && !saving) {
+          handleSave();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [hasUnsavedChanges, saving, vehicle, specifications, syncDictionary]);
+
+  // Adjust activeSpecIndex if filteredSpecs shrinks
+  useEffect(() => {
+    if (activeSpecIndex >= filteredSpecs.length && filteredSpecs.length > 0) {
+      setActiveSpecIndex(0);
+    }
+  }, [filteredSpecs.length]);
+
   return (
-    <div className={`space-y-4 animate-in fade-in duration-200 ${isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}`}>
+    <div className="space-y-4 animate-in fade-in duration-200 w-full">
       {/* Enterprise Top Selection Panel [MSM Form] */}
       <div className="glass-panel rounded-2xl p-5 shadow-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-800 gap-3">
@@ -266,6 +449,11 @@ export default function ModelSpecMaster({
                 <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 font-mono font-bold text-xs border border-slate-700">
                   Model: <strong className="text-white">{vehicle.katashiki}</strong>
                 </span>
+                {vehicle.sfx && (
+                  <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 font-mono font-bold text-xs border border-amber-500/30">
+                    SFX: {vehicle.sfx}
+                  </span>
+                )}
               </div>
             )}
 
@@ -293,15 +481,21 @@ export default function ModelSpecMaster({
               Car Model & Name *
             </label>
             <SearchableSelect
-              options={filterOptions.katashikis.map(k => {
-                const modelInfo = (filterOptions.vehicleModels || []).find(v => v.katashiki === k);
-                const label = modelInfo && modelInfo.car_name
-                  ? `${k} — ${modelInfo.car_name}`
-                  : k;
-                return { value: k, label };
+              options={((filterOptions.vehicleModels || []).length > 0
+                ? (filterOptions.vehicleModels || []).filter(
+                    (v) => !selectedYear || String(v.model_year) === String(selectedYear)
+                  )
+                : []
+              ).map((v) => {
+                const sfxTag = v.sfx ? ` [SFX: ${v.sfx}]` : '';
+                const nameTag = v.car_name ? ` — ${v.car_name}` : '';
+                return {
+                  value: String(v.id),
+                  label: `${v.katashiki}${sfxTag}${nameTag}`,
+                };
               })}
-              value={selectedKatashiki || ''}
-              onChange={(val) => handleKatashikiChange(val)}
+              value={selectedVehicleId ? String(selectedVehicleId) : ''}
+              onChange={(val) => handleVehicleSelect(val)}
               placeholder="-- Select Model --"
               isMono={true}
             />
@@ -311,7 +505,7 @@ export default function ModelSpecMaster({
           <div>
             <button
               onClick={() => fetchDetails()}
-              disabled={loading || !selectedYear || !selectedKatashiki}
+              disabled={loading || (!selectedVehicleId && (!selectedYear || !selectedKatashiki))}
               className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold transition-all shadow-md shadow-emerald-900/30 flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
             >
               <Search size={14} className={loading ? 'animate-spin' : ''} />
@@ -339,8 +533,13 @@ export default function ModelSpecMaster({
                 <span>Year: <strong className="text-white font-mono">{vehicle.model_year}</strong></span>
               </div>
             </div>
-            <div className="text-[11px] text-slate-400 font-medium">
-              Total Options: <strong className="text-emerald-400">{specifications.length}</strong>
+            <div className="flex items-center gap-3 text-[11px] text-slate-400 font-medium">
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 text-[10px] text-slate-300">
+                <span className="font-mono text-emerald-400 font-bold">↑</span>
+                <span className="font-mono text-emerald-400 font-bold">↓</span>
+                <span>Arrow Keys Navigate Specs</span>
+              </span>
+              <span>Total Options: <strong className="text-emerald-400">{specifications.length}</strong></span>
             </div>
           </div>
 
@@ -354,6 +553,12 @@ export default function ModelSpecMaster({
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                      e.preventDefault();
+                      focusSpecRow(0);
+                    }
+                  }}
                   placeholder="Filter Option Code or Value..."
                   className="w-full bg-slate-900 border border-slate-700/80 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500"
                 />
@@ -377,8 +582,28 @@ export default function ModelSpecMaster({
               </div>
             </div>
 
-            {/* Save & Dictionary Controls */}
-            <div className="flex items-center gap-3">
+            {/* Save, Bulk Actions & Dictionary Controls */}
+            <div className="flex flex-wrap items-center gap-3">
+              {selectedSpecIds.size > 0 && (
+                <div className="flex items-center gap-2 animate-in fade-in">
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkDeleteModal(true)}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-900/30 transition-all active:scale-95"
+                  >
+                    <Trash2 size={13} />
+                    <span>Delete Selected ({selectedSpecIds.size})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSpecIds(new Set())}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition-colors"
+                  >
+                    Deselect
+                  </button>
+                </div>
+              )}
+
               <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -419,21 +644,47 @@ export default function ModelSpecMaster({
           </div>
 
           {/* Table */}
-          <div className={`overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 ${isFullScreen ? 'max-h-[calc(100vh-210px)]' : 'max-h-[620px]'} overflow-y-auto`}>
-            <table className="w-full min-w-[920px] text-left text-xs">
+          <div
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                focusSpecRow(activeSpecIndex + 1);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                focusSpecRow(activeSpecIndex - 1);
+              }
+            }}
+            className={`overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 focus:outline-none focus:ring-1 focus:ring-emerald-500/30 ${isFullScreen ? 'max-h-[calc(100vh-210px)]' : 'max-h-[620px]'} overflow-y-auto`}
+          >
+            <table className="w-full min-w-[960px] text-left text-xs">
               <thead className="bg-slate-900/90 text-slate-400 text-[11px] uppercase tracking-wider sticky top-0 z-10 border-b border-slate-800">
                 <tr>
+                  <th className="py-3 px-3 w-10 text-center shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={filteredSpecs.length > 0 && selectedSpecIds.size === filteredSpecs.length}
+                      ref={(el) => {
+                        if (el) el.indeterminate = selectedSpecIds.size > 0 && selectedSpecIds.size < filteredSpecs.length;
+                      }}
+                      onChange={toggleSelectAllSpecs}
+                      title={selectedSpecIds.size === filteredSpecs.length ? "Deselect All" : "Select All"}
+                      className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                    />
+                  </th>
                   <th className="py-3 px-3 w-12 text-center shrink-0">Sr #</th>
                   <th className="py-3 px-3 w-36 min-w-[120px] max-w-[150px] text-emerald-400">Option Code</th>
                   <th className="py-3 px-4 w-48 min-w-[160px] max-w-[220px] text-slate-200">Option Value</th>
                   <th className="py-3 px-4 min-w-[300px] text-teal-300">Specification Details (Customer Description)</th>
                   <th className="py-3 px-4 w-36 min-w-[135px] text-center whitespace-nowrap">Option Type</th>
+                  <th className="py-3 px-3 w-16 text-center shrink-0">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
                 {filteredSpecs.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="py-8 text-center text-slate-400">
+                    <td colSpan="7" className="py-8 text-center text-slate-400">
                       No options match your search criteria.
                     </td>
                   </tr>
@@ -441,16 +692,42 @@ export default function ModelSpecMaster({
                   filteredSpecs.map((spec, idx) => {
                     const realIndex = specifications.findIndex(s => s.id === spec.id);
                     const isDirty = spec._isDirty;
+                    const isActive = activeSpecIndex === idx;
 
                     return (
                       <tr
                         key={spec.id || idx}
-                        className={`transition-colors group ${
-                          isDirty ? 'bg-emerald-950/20' : 'hover:bg-slate-800/30'
+                        onClick={(e) => {
+                          if (e.target.closest('button') || e.target.closest('select') || e.target.closest('input')) {
+                            return;
+                          }
+                          focusSpecRow(idx);
+                        }}
+                        className={`transition-colors group cursor-pointer ${
+                          isActive
+                            ? 'bg-emerald-500/10 ring-1 ring-inset ring-emerald-500/40'
+                            : selectedSpecIds.has(spec.id)
+                            ? 'bg-emerald-950/40 border-l-2 border-l-emerald-500'
+                            : isDirty
+                            ? 'bg-emerald-950/20'
+                            : 'hover:bg-slate-800/30'
                         }`}
                       >
+                        <td className="py-2.5 px-3 text-center shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={selectedSpecIds.has(spec.id)}
+                            onChange={() => toggleSelectSpec(spec.id)}
+                            className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                          />
+                        </td>
                         <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px] shrink-0">
-                          {idx + 1}
+                          <div className="flex items-center justify-center gap-1.5">
+                            {isActive && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                            )}
+                            <span>{idx + 1}</span>
+                          </div>
                         </td>
                         <td className="py-2.5 px-3 font-bold text-emerald-400 font-mono break-words text-xs">
                           {spec.option_code}
@@ -466,10 +743,19 @@ export default function ModelSpecMaster({
                         <td className="py-2.5 px-4 min-w-[300px]">
                           <div className="flex items-center gap-2 w-full">
                             <input
+                              ref={(el) => {
+                                inputRefs.current[idx] = el;
+                              }}
                               type="text"
                               value={spec.customer_description || ''}
+                              onFocus={() => setActiveSpecIndex(idx)}
+                              onKeyDown={(e) => handleSpecInputKeyDown(e, idx)}
                               onChange={(e) => handleDescriptionChange(realIndex, e.target.value.toUpperCase())}
-                              className="w-full min-w-[240px] bg-slate-900 border border-slate-700/80 rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500 font-medium shadow-inner uppercase"
+                              className={`w-full min-w-[240px] bg-slate-900 border rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none font-medium shadow-inner uppercase transition-all ${
+                                isActive
+                                  ? 'border-emerald-500 ring-1 ring-emerald-500/40 bg-slate-900/90'
+                                  : 'border-slate-700/80 focus:border-emerald-500'
+                              }`}
                               placeholder="ENTER CUSTOMER SPECIFICATION DESCRIPTION..."
                             />
                             <button
@@ -485,6 +771,13 @@ export default function ModelSpecMaster({
                         <td className="py-2.5 px-4 w-36 min-w-[135px] shrink-0">
                           <select
                             value={spec.option_type || 'N/A'}
+                            onFocus={() => setActiveSpecIndex(idx)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                focusSpecRow(idx + 1);
+                              }
+                            }}
                             onChange={(e) => handleTypeChange(realIndex, e.target.value)}
                             className={`w-full min-w-[120px] border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none transition-colors ${
                               spec.option_type === 'Exterior'
@@ -504,6 +797,16 @@ export default function ModelSpecMaster({
                               <option key={t} value={t} className="bg-slate-900 text-white">{t}</option>
                             ))}
                           </select>
+                        </td>
+                        <td className="py-2.5 px-3 text-center shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setDeletingSpec(spec)}
+                            title="Delete this option from vehicle"
+                            className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                          >
+                            <Trash2 size={13} />
+                          </button>
                         </td>
                       </tr>
                     );
@@ -526,6 +829,92 @@ export default function ModelSpecMaster({
             Pick your Model Year and Car Model, then click <strong>Fetch Details</strong> to display and edit customer descriptions.
           </p>
         </div>
+      )}
+      {/* Single Option Delete Confirmation Modal */}
+      {deletingSpec && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-500/30 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <Trash2 size={20} className="text-rose-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">Delete Option from Vehicle</h3>
+                <p className="text-xs text-slate-400">Remove from {vehicle?.car_name || vehicle?.katashiki}</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Are you sure you want to remove <strong className="text-emerald-400 font-mono font-bold">{deletingSpec.option_code}</strong> ({deletingSpec.option_value}) from this vehicle specification?
+            </p>
+            <p className="text-[11px] text-slate-400 bg-slate-900 border border-slate-800 rounded-xl p-3">
+              This option will no longer appear on PDF spec sheets or in this vehicle's specification list.
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setDeletingSpec(null)}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteSingle}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+              >
+                <Trash2 size={13} className={isDeleting ? 'animate-spin' : ''} />
+                <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Bulk Delete Options Confirmation Modal */}
+      {showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-500/30 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center shrink-0">
+                <Trash2 size={20} className="text-rose-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white">Delete Selected Options</h3>
+                <p className="text-xs text-slate-400">Remove {selectedSpecIds.size} options from this vehicle</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Are you sure you want to permanently remove <strong className="text-rose-400 font-bold">{selectedSpecIds.size}</strong> selected option{selectedSpecIds.size > 1 ? 's' : ''} from <strong className="text-white">{vehicle?.car_name || vehicle?.katashiki}</strong>?
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowBulkDeleteModal(false)}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteBulk}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+              >
+                <Trash2 size={13} className={isDeleting ? 'animate-spin' : ''} />
+                <span>{isDeleting ? 'Deleting...' : `Delete ${selectedSpecIds.size} Options`}</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -22,7 +22,7 @@ router.get('/filters', (req, res) => {
 
     // Also fetch vehicle model details for rich display in dropdown
     let modelsQuery = `
-      SELECT id, model_year, katashiki, car_name, car_description
+      SELECT id, model_year, katashiki, sfx, car_name, car_description
       FROM vehicle_models
       WHERE katashiki IS NOT NULL AND katashiki != ''
     `;
@@ -31,7 +31,7 @@ router.get('/filters', (req, res) => {
       modelsQuery += ` AND model_year = ?`;
       mParams.push(modelYear);
     }
-    modelsQuery += ` ORDER BY katashiki ASC`;
+    modelsQuery += ` ORDER BY katashiki ASC, sfx ASC`;
     const vehicleModels = db.prepare(modelsQuery).all(...mParams);
 
     res.json({
@@ -51,7 +51,7 @@ router.get('/filters', (req, res) => {
 router.get('/', (req, res) => {
   try {
     const db = getDatabase();
-    const { vehicleId, modelYear, katashiki } = req.query;
+    const { vehicleId, modelYear, katashiki, sfx } = req.query;
 
     let vehicle = null;
     if (vehicleId) {
@@ -60,9 +60,14 @@ router.get('/', (req, res) => {
       let vQuery = `
         SELECT * FROM vehicle_models 
         WHERE model_year = ? AND katashiki = ?
-        LIMIT 1
       `;
-      vehicle = db.prepare(vQuery).get(modelYear, katashiki);
+      const vParams = [modelYear, katashiki];
+      if (sfx) {
+        vQuery += ` AND sfx = ?`;
+        vParams.push(sfx);
+      }
+      vQuery += ` LIMIT 1`;
+      vehicle = db.prepare(vQuery).get(...vParams);
     }
 
     if (!vehicle) {
@@ -245,6 +250,67 @@ router.post('/save', (req, res) => {
     res.json({
       success: true,
       message: `Successfully saved ${specifications.length} specifications for ${vehicle.car_name || vehicle.katashiki}.`,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 4. Bulk delete specification options
+router.delete('/bulk', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { ids } = req.body;
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, error: 'Please provide an array of IDs to delete.' });
+    }
+
+    const placeholders = ids.map(() => '?').join(',');
+    const specs = db.prepare(`SELECT * FROM model_specifications WHERE id IN (${placeholders})`).all(...ids);
+
+    db.transaction(() => {
+      for (const s of specs) {
+        db.prepare('DELETE FROM model_specifications WHERE id = ?').run(s.id);
+        db.prepare(`
+          DELETE FROM technical_data 
+          WHERE vehicle_model_id = ? AND option_code = ? AND option_value = ?
+        `).run(s.vehicle_model_id, s.option_code, s.option_value);
+      }
+    })();
+
+    res.json({
+      success: true,
+      deletedCount: specs.length,
+      message: `Deleted ${specs.length} specification(s).`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 5. Delete a single specification option by ID
+router.delete('/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+
+    const spec = db.prepare('SELECT * FROM model_specifications WHERE id = ?').get(id);
+    if (!spec) {
+      return res.status(404).json({ success: false, error: 'Specification record not found.' });
+    }
+
+    db.transaction(() => {
+      db.prepare('DELETE FROM model_specifications WHERE id = ?').run(id);
+      db.prepare(`
+        DELETE FROM technical_data 
+        WHERE vehicle_model_id = ? AND option_code = ? AND option_value = ?
+      `).run(spec.vehicle_model_id, spec.option_code, spec.option_value);
+    })();
+
+    res.json({
+      success: true,
+      message: `Deleted specification "${spec.option_code} - ${spec.option_value}".`
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import Toast from './components/Toast';
@@ -16,7 +17,13 @@ import SettingsPage from './pages/Settings';
 import { api } from './api/client';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // Extract activeTab from pathname e.g. "/vehicles" -> "vehicles"
+  const currentPath = location.pathname.replace(/^\/+/, '').split('/')[0] || 'dashboard';
+  const activeTab = currentPath === '' ? 'dashboard' : currentPath;
+
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [stats, setStats] = useState(null);
   const [recentImports, setRecentImports] = useState([]);
@@ -61,9 +68,13 @@ export default function App() {
     fetchDashboardData();
   }, []);
 
+  const handleTabChange = (tab) => {
+    navigate(tab === 'dashboard' ? '/dashboard' : `/${tab}`);
+  };
+
   const handleSelectVehicle = (vehicle, targetTab) => {
     setSelectedVehicle(vehicle);
-    setActiveTab(targetTab);
+    navigate(`/${targetTab}`);
   };
 
   const getPageTitle = () => {
@@ -98,7 +109,7 @@ export default function App() {
         <Sidebar
           activeTab={activeTab}
           onTabChange={(tab) => {
-            setActiveTab(tab);
+            handleTabChange(tab);
             setMobileMenuOpen(false);
           }}
           stats={stats}
@@ -115,7 +126,7 @@ export default function App() {
           onRefresh={fetchDashboardData}
           isRefreshing={isRefreshing}
           onQuickAction={(tab) => {
-            setActiveTab(tab);
+            handleTabChange(tab);
             setMobileMenuOpen(false);
           }}
           isFullScreen={isFullScreen}
@@ -123,78 +134,100 @@ export default function App() {
           onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
         />
 
-        {/* Page Container */}
-        <main className={`flex-1 overflow-y-auto bg-slate-900/40 ${isFullScreen ? 'p-2 sm:p-3' : 'p-3 sm:p-5 md:p-6'}`}>
-          <div className={isFullScreen ? 'w-full' : 'max-w-7xl mx-auto'}>
-            {activeTab === 'dashboard' && (
-              <Dashboard
-                stats={stats}
-                recentImports={recentImports}
-                recentPdfs={recentPdfs}
-                onNavigate={(tab) => setActiveTab(tab)}
-                onRefresh={fetchDashboardData}
-                isFullScreen={isFullScreen}
+        {/* Page Container with React Router */}
+        <main className={`flex-1 overflow-y-auto bg-slate-900/40 ${isFullScreen ? 'p-2 sm:p-3' : 'p-3 sm:p-5 md:p-6 lg:p-7'}`}>
+          <div className="w-full">
+            <Routes>
+              <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <Dashboard
+                    stats={stats}
+                    recentImports={recentImports}
+                    recentPdfs={recentPdfs}
+                    onNavigate={handleTabChange}
+                    onRefresh={fetchDashboardData}
+                    isFullScreen={isFullScreen}
+                  />
+                }
               />
-            )}
-
-            {activeTab === 'excel-import' && (
-              <ExcelImport
-                onNavigate={(tab) => setActiveTab(tab)}
-                showToast={showToast}
-                onImportSuccess={fetchDashboardData}
-                isFullScreen={isFullScreen}
+              <Route
+                path="/excel-import"
+                element={
+                  <ExcelImport
+                    onNavigate={handleTabChange}
+                    showToast={showToast}
+                    onImportSuccess={fetchDashboardData}
+                    isFullScreen={isFullScreen}
+                  />
+                }
               />
-            )}
-
-            {activeTab === 'vehicles' && (
-              <VehicleModels
-                onSelectVehicle={handleSelectVehicle}
-                showToast={showToast}
-                isFullScreen={isFullScreen}
+              <Route
+                path="/vehicles"
+                element={
+                  <VehicleModels
+                    onSelectVehicle={handleSelectVehicle}
+                    showToast={showToast}
+                    isFullScreen={isFullScreen}
+                  />
+                }
               />
-            )}
-
-            {activeTab === 'spec-master' && (
-              <ModelSpecMaster
-                selectedVehicle={selectedVehicle}
-                onNavigate={(tab) => setActiveTab(tab)}
-                showToast={showToast}
-                isFullScreen={isFullScreen}
+              <Route
+                path="/spec-master"
+                element={
+                  <ModelSpecMaster
+                    selectedVehicle={selectedVehicle}
+                    onNavigate={handleTabChange}
+                    showToast={showToast}
+                    isFullScreen={isFullScreen}
+                  />
+                }
               />
-            )}
-
-            {activeTab === 'dictionary' && (
-              <SpecDictionary
-                showToast={showToast}
-                isFullScreen={isFullScreen}
+              <Route
+                path="/dictionary"
+                element={
+                  <SpecDictionary
+                    showToast={showToast}
+                    isFullScreen={isFullScreen}
+                  />
+                }
               />
-            )}
-
-            {activeTab === 'color-images' && (
-              <VehicleColorImages
-                selectedVehicle={selectedVehicle}
-                showToast={showToast}
-                onNavigate={(tab) => setActiveTab(tab)}
-                isFullScreen={isFullScreen}
+              <Route
+                path="/color-images"
+                element={
+                  <VehicleColorImages
+                    selectedVehicle={selectedVehicle}
+                    showToast={showToast}
+                    onNavigate={handleTabChange}
+                    isFullScreen={isFullScreen}
+                  />
+                }
               />
-            )}
-
-            {activeTab === 'pdf-generator' && (
-              <PdfGenerator
-                selectedVehicle={selectedVehicle}
-                showToast={showToast}
-                onNavigate={(tab) => setActiveTab(tab)}
-                isFullScreen={isFullScreen}
+              <Route
+                path="/pdf-generator"
+                element={
+                  <PdfGenerator
+                    selectedVehicle={selectedVehicle}
+                    showToast={showToast}
+                    onNavigate={handleTabChange}
+                    isFullScreen={isFullScreen}
+                  />
+                }
               />
-            )}
-
-            {activeTab === 'settings' && (
-              <SettingsPage
-                showToast={showToast}
-                onRefreshAll={fetchDashboardData}
-                isFullScreen={isFullScreen}
+              <Route
+                path="/settings"
+                element={
+                  <SettingsPage
+                    showToast={showToast}
+                    onRefreshAll={fetchDashboardData}
+                    isFullScreen={isFullScreen}
+                  />
+                }
               />
-            )}
+              {/* Fallback route */}
+              <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            </Routes>
           </div>
         </main>
       </div>

@@ -73,6 +73,10 @@ export default function SearchableSelect({
       zIndex: 9999,
       marginTop: '4px',
     }),
+    menuPortal: (base) => ({
+      ...base,
+      zIndex: 9999,
+    }),
     menuList: (base) => ({
       ...base,
       padding: '4px',

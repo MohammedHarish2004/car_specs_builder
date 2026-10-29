@@ -146,7 +146,47 @@ router.put('/:id', (req, res) => {
   }
 });
 
-// 5. Delete a dictionary rule by ID
+// 5. Bulk delete multiple dictionary rules
+router.delete('/bulk', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { ids } = req.body;
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, error: 'Please provide an array of IDs to delete.' });
+    }
+
+    const placeholders = ids.map(() => '?').join(',');
+    const stmt = db.prepare(`DELETE FROM specification_dictionary WHERE id IN (${placeholders})`);
+    const info = stmt.run(...ids);
+
+    res.json({
+      success: true,
+      deletedCount: info.changes,
+      message: `Successfully deleted ${info.changes} dictionary rule(s).`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 6. Delete all dictionary rules
+router.delete('/all', (req, res) => {
+  try {
+    const db = getDatabase();
+    const info = db.prepare('DELETE FROM specification_dictionary').run();
+
+    res.json({
+      success: true,
+      deletedCount: info.changes,
+      message: `Successfully deleted all ${info.changes} dictionary rules.`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 7. Delete a dictionary rule by ID
 router.delete('/:id', (req, res) => {
   try {
     const db = getDatabase();

@@ -6,15 +6,19 @@ CREATE TABLE IF NOT EXISTS vehicle_models (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     model_year TEXT NOT NULL,
     katashiki TEXT,
+    sfx TEXT DEFAULT '',
     car_name TEXT,
     car_description TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(model_year, katashiki)
+    UNIQUE(model_year, katashiki, sfx)
 );
 
 CREATE INDEX IF NOT EXISTS idx_vehicle_models_lookup 
 ON vehicle_models(katashiki);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_models_sfx 
+ON vehicle_models(sfx);
 
 -- 2. Technical Data (Imported Raw Options)
 CREATE TABLE IF NOT EXISTS technical_data (

@@ -44,7 +44,10 @@ export const api = {
     const searchParams = new URLSearchParams();
     if (params.search) searchParams.append('search', params.search);
     if (params.modelYear) searchParams.append('modelYear', params.modelYear);
+    if (params.baseModel) searchParams.append('baseModel', params.baseModel);
+    if (params.katashiki) searchParams.append('katashiki', params.katashiki);
     if (params.modelCode) searchParams.append('modelCode', params.modelCode);
+    if (params.sfx) searchParams.append('sfx', params.sfx);
     const qs = searchParams.toString();
     return apiRequest(`/vehicles${qs ? `?${qs}` : ''}`);
   },
@@ -90,6 +93,13 @@ export const api = {
       body: JSON.stringify(data),
     });
   },
+  deleteSpecification: (id) => apiRequest(`/specifications/${id}`, {
+    method: 'DELETE',
+  }),
+  deleteSpecificationsBulk: (ids) => apiRequest('/specifications/bulk', {
+    method: 'DELETE',
+    body: JSON.stringify({ ids }),
+  }),
 
   // Specification Dictionary Engine
   getDictionary: (params = {}) => {
@@ -106,6 +116,13 @@ export const api = {
     body: JSON.stringify(data),
   }),
   deleteDictionaryItem: (id) => apiRequest(`/dictionary/${id}`, {
+    method: 'DELETE',
+  }),
+  deleteDictionaryBulk: (ids) => apiRequest('/dictionary/bulk', {
+    method: 'DELETE',
+    body: JSON.stringify({ ids }),
+  }),
+  deleteAllDictionary: () => apiRequest('/dictionary/all', {
     method: 'DELETE',
   }),
   syncDictionaryToSpecs: () => apiRequest('/dictionary/sync-to-specifications', {
