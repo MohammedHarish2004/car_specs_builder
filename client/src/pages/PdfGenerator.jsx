@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   FileText,
   Download,
@@ -43,6 +44,18 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
   const [generating, setGenerating] = useState(false);
   const [lastGenerated, setLastGenerated] = useState(null);
   const [previewPdfUrl, setPreviewPdfUrl] = useState(null);
+
+  // Water filling liquid loading animation & Magic text
+  const [waterProgress, setWaterProgress] = useState(15);
+  const [magicMessageIndex, setMagicMessageIndex] = useState(0);
+
+  const magicMessages = [
+    "Gathering technical specifications & options...",
+    "Rendering high-definition vehicle colour photos...",
+    "Applying Arabia One automotive branding...",
+    "Formatting pixel-perfect curved spec tables...",
+    "Finalizing print-ready document...",
+  ];
 
   // 1. Fetch all vehicle models
   const fetchVehicles = async () => {
@@ -196,8 +209,29 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
   // Trigger PDF Generation
   const handleGeneratePdf = async () => {
     if (!currentVehicleId) return;
+
+    let progressTimer = null;
+    let messageTimer = null;
+
     try {
       setGenerating(true);
+      setWaterProgress(14);
+      setMagicMessageIndex(0);
+
+      // Smooth progressive water level rising from 14% to ~93% while Puppeteer compiles
+      progressTimer = setInterval(() => {
+        setWaterProgress((prev) => {
+          if (prev >= 93) return prev;
+          const increment = prev < 50 ? 3.2 : prev < 75 ? 1.8 : 0.7;
+          return Math.min(93, +(prev + increment).toFixed(1));
+        });
+      }, 100);
+
+      // Cycle magic sub-messages every 1.6s
+      messageTimer = setInterval(() => {
+        setMagicMessageIndex((prev) => (prev + 1) % magicMessages.length);
+      }, 1600);
+
       const hasImagesToInclude = Boolean(includeImages && selectedColorIds.length > 0);
       const payload = {
         vehicleId: currentVehicleId,
@@ -210,6 +244,15 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
       };
 
       const res = await api.generatePdf(payload);
+
+      // Complete the water filling to 100% on success!
+      if (progressTimer) clearInterval(progressTimer);
+      if (messageTimer) clearInterval(messageTimer);
+      setWaterProgress(100);
+
+      // Brief 500ms delay to display 100% full water state
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
       if (res.success) {
         setLastGenerated(res);
         if (showToast) {
@@ -221,11 +264,15 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
         }
       }
     } catch (err) {
+      if (progressTimer) clearInterval(progressTimer);
+      if (messageTimer) clearInterval(messageTimer);
       console.error('PDF Generation Error:', err);
       if (showToast) {
         showToast({ type: 'error', title: 'Generation Failed', message: err.message });
       }
     } finally {
+      if (progressTimer) clearInterval(progressTimer);
+      if (messageTimer) clearInterval(messageTimer);
       setGenerating(false);
     }
   };
@@ -708,9 +755,84 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
         </div>
       )}
 
-      {/* Live PDF Preview Modal */}
-      {previewPdfUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
+      {/* Water Filling & Magic Loading Modal (Portaled directly to document.body for full viewport coverage) */}
+      {generating && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="glass-panel max-w-sm w-full rounded-3xl p-8 border border-teal-500/40 shadow-[0_0_60px_rgba(20,184,166,0.25)] flex flex-col items-center text-center space-y-6 relative overflow-hidden bg-gradient-to-b from-slate-900/95 via-slate-900/90 to-slate-950/95">
+            {/* Ambient glows */}
+            <div className="absolute -top-20 -left-20 w-44 h-44 bg-teal-500/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute -bottom-20 -right-20 w-44 h-44 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
+
+            {/* The Liquid Glass Orb Vessel */}
+            <div className="relative w-36 h-36 rounded-full border-2 border-teal-400/50 bg-slate-950/90 overflow-hidden shadow-[inset_0_0_20px_rgba(0,0,0,0.8),0_0_35px_rgba(20,184,166,0.35)] ring-4 ring-teal-500/20 flex items-center justify-center">
+              {/* Animated rising liquid */}
+              <div
+                className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-teal-700 via-teal-500 to-emerald-400 transition-all duration-150 ease-out"
+                style={{ height: `${waterProgress}%` }}
+              >
+                {/* Wave layer 1 (Front) */}
+                <div className="absolute -top-3 left-0 w-[200%] h-6 flex overflow-hidden opacity-90 animate-wave-front">
+                  <svg className="w-full h-full text-teal-400 fill-current" viewBox="0 0 1200 120" preserveAspectRatio="none">
+                    <path d="M0,0 C150,90 350,-40 500,50 C650,140 900,-20 1200,40 L1200,120 L0,120 Z" />
+                  </svg>
+                </div>
+                {/* Wave layer 2 (Back) */}
+                <div className="absolute -top-4 left-0 w-[200%] h-6 flex overflow-hidden opacity-60 animate-wave-back">
+                  <svg className="w-full h-full text-emerald-300 fill-current" viewBox="0 0 1200 120" preserveAspectRatio="none">
+                    <path d="M0,40 C300,-30 600,80 900,10 C1050,-20 1150,50 1200,30 L1200,120 L0,120 Z" />
+                  </svg>
+                </div>
+                {/* Rising bubbles */}
+                <span className="bubble bubble-1" />
+                <span className="bubble bubble-2" />
+                <span className="bubble bubble-3" />
+                <span className="bubble bubble-4" />
+              </div>
+
+              {/* Glass surface reflection highlights */}
+              <div className="absolute inset-0 rounded-full bg-gradient-to-b from-white/20 via-transparent to-black/40 pointer-events-none" />
+              <div className="absolute top-2 left-4 w-8 h-4 rounded-full bg-white/40 blur-[1px] -rotate-45 pointer-events-none" />
+
+              {/* Center percentage and sparkle badge */}
+              <div className="relative z-10 flex flex-col items-center justify-center drop-shadow-lg select-none">
+                <Sparkles size={22} className="text-white animate-pulse" />
+                <span className="text-xl font-black font-mono text-white tracking-wider drop-shadow-md">
+                  {Math.round(waterProgress)}%
+                </span>
+              </div>
+            </div>
+
+            {/* Magic Text Messaging */}
+            <div className="space-y-2 relative z-10 max-w-xs">
+              <h3 className="text-base font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-teal-200 via-emerald-300 to-teal-100 flex items-center justify-center gap-2">
+                <span>✨ Magic is happening, please wait...</span>
+              </h3>
+              <p className="text-xs text-slate-300 font-medium min-h-[36px] flex items-center justify-center transition-all duration-300 animate-in fade-in">
+                {magicMessages[magicMessageIndex]}
+              </p>
+            </div>
+
+            {/* Bottom Progress Track */}
+            <div className="w-full space-y-1.5 relative z-10 pt-1">
+              <div className="w-full h-2 bg-slate-950/80 rounded-full overflow-hidden p-0.5 border border-slate-800 shadow-inner">
+                <div
+                  className="h-full bg-gradient-to-r from-teal-500 via-emerald-400 to-teal-300 rounded-full transition-all duration-200 shadow-[0_0_10px_rgba(20,184,166,0.6)]"
+                  style={{ width: `${waterProgress}%` }}
+                />
+              </div>
+              <div className="flex justify-between text-[10px] font-mono text-slate-500">
+                <span>Arabia One PDF Engine</span>
+                <span>A4 Portrait Spec</span>
+              </div>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Live PDF Preview Modal (Portaled directly to document.body for full viewport coverage) */}
+      {previewPdfUrl && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
           <div className="w-full max-w-5xl h-[92vh] sm:h-[90vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
             <div className="p-3 sm:p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
               <div className="flex items-center gap-2 min-w-0">
@@ -744,7 +866,8 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
               />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

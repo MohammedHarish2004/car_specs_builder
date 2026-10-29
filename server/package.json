@@ -5,7 +5,7 @@
   "description": "Car Specification Management System Backend",
   "scripts": {
     "start": "node src/index.js",
-    "dev": "node --watch src/index.js",
+    "dev": "node --watch --watch-path=src src/index.js",
     "test": "node --test tests/*.test.js"
   },
   "dependencies": {

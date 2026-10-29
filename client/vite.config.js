@@ -11,6 +11,7 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:5000',
         changeOrigin: true,
+        timeout: 120000,
       },
       '/uploads': {
         target: 'http://localhost:5000',

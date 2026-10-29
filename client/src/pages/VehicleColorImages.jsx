@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Palette,
   Upload,
@@ -925,8 +926,8 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
       )}
 
       {/* 1. Add New Colour Modal */}
-      {showAddColorModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      {showAddColorModal && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="glass-panel max-w-md w-full rounded-2xl p-6 shadow-2xl border border-slate-700 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -977,12 +978,13 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* 2. Rename Colour Modal */}
-      {editingColor && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+      {editingColor && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="glass-panel max-w-sm w-full rounded-2xl p-5 shadow-2xl border border-slate-700 space-y-4 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
@@ -1030,7 +1032,8 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

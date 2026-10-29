@@ -49,3 +49,84 @@
   transform: translateY(-2px);
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(16, 185, 129, 0.1);
 }
+
+/* Water filling liquid animations */
+@keyframes waveFront {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes waveBack {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes floatBubble {
+  0% {
+    transform: translateY(100%) scale(0.3);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.7;
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: translateY(-90px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+.animate-wave-front {
+  animation: waveFront 3s linear infinite;
+}
+
+.animate-wave-back {
+  animation: waveBack 4.5s linear infinite;
+}
+
+.bubble {
+  position: absolute;
+  bottom: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.15));
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.4);
+  pointer-events: none;
+}
+.bubble-1 {
+  left: 20%;
+  width: 9px;
+  height: 9px;
+  animation: floatBubble 2.8s ease-in-out infinite;
+  animation-delay: 0.2s;
+}
+.bubble-2 {
+  left: 45%;
+  width: 6px;
+  height: 6px;
+  animation: floatBubble 2.2s ease-in-out infinite;
+  animation-delay: 0.9s;
+}
+.bubble-3 {
+  left: 65%;
+  width: 11px;
+  height: 11px;
+  animation: floatBubble 3.2s ease-in-out infinite;
+  animation-delay: 0.5s;
+}
+.bubble-4 {
+  left: 80%;
+  width: 7px;
+  height: 7px;
+  animation: floatBubble 2.5s ease-in-out infinite;
+  animation-delay: 1.4s;
+}
