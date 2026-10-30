@@ -181,16 +181,16 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
             <a
               href="/api/excel/template"
               download="Arabia_One_Car_Spec_Template.xlsx"
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 hover:border-emerald-500/50 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 hover:border-emerald-500 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
               title="Download standard Excel matrix template with Option Code and Value columns"
             >
-              <Download size={14} className="text-emerald-400" />
+              <Download size={14} className="text-emerald-600 dark:text-emerald-400" />
               <span>Download Sample Template (.xlsx)</span>
             </a>
 
-            <div className="flex items-center gap-3 text-xs text-slate-400 font-mono bg-slate-950/60 px-3.5 py-1.5 rounded-xl border border-slate-800">
-              <span>Doc <strong className="text-emerald-400">#{docNo}</strong></span>
-              <span className="text-slate-700">•</span>
+            <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-950/60 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
+              <span>Doc <strong className="text-emerald-600 dark:text-emerald-400 font-bold">#{docNo}</strong></span>
+              <span className="text-slate-400 dark:text-slate-700">•</span>
               <span>{docDate}</span>
             </div>
           </div>
@@ -205,24 +205,24 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
             onClick={() => fileInputRef.current?.click()}
             className={`mt-6 rounded-2xl border-2 border-dashed p-10 sm:p-14 text-center cursor-pointer transition-all duration-200 select-none relative group ${
               isDragging
-                ? 'border-emerald-400 bg-emerald-500/10 shadow-2xl shadow-emerald-500/10 scale-[1.005]'
-                : 'border-slate-700 hover:border-emerald-500/60 bg-slate-950/40 hover:bg-slate-950/70 shadow-lg'
+                ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10 shadow-2xl scale-[1.005]'
+                : 'border-slate-300 dark:border-slate-700 hover:border-emerald-500 bg-slate-50/80 dark:bg-slate-950/40 hover:bg-emerald-50/40 dark:hover:bg-slate-950/70 shadow-sm'
             }`}
           >
             <div className="max-w-xl mx-auto space-y-4">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/10 group-hover:scale-105 transition-transform">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto shadow-md group-hover:scale-105 transition-transform">
                 {loading ? (
-                  <RefreshCw size={36} className="animate-spin text-emerald-400" />
+                  <RefreshCw size={36} className="animate-spin text-emerald-600 dark:text-emerald-400" />
                 ) : (
-                  <Upload size={36} className="text-emerald-400 group-hover:-translate-y-1 transition-transform" />
+                  <Upload size={36} className="text-emerald-600 dark:text-emerald-400 group-hover:-translate-y-1 transition-transform" />
                 )}
               </div>
 
               <div>
-                <h3 className="text-base sm:text-lg font-bold text-white">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                   {loading ? 'Inspecting Excel Spreadsheet...' : 'Drop your Technical Excel file here, or click to browse'}
                 </h3>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed">
                   Supports multi-variant Toyota specification matrices (Option Code & Value columns, .xlsx and .xls formats up to 25 MB).
                 </p>
               </div>
@@ -231,7 +231,7 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
                 <button
                   type="button"
                   disabled={loading}
-                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm transition-all shadow-lg shadow-emerald-900/30 inline-flex items-center gap-2 group-hover:shadow-emerald-900/50"
+                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs sm:text-sm transition-all shadow-md inline-flex items-center gap-2"
                 >
                   <FileSpreadsheet size={16} />
                   <span>Choose Excel File from Computer</span>
@@ -241,15 +241,15 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
                   href="/api/excel/template"
                   download="Arabia_One_Car_Spec_Template.xlsx"
                   onClick={(e) => e.stopPropagation()}
-                  className="px-4 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white font-semibold text-xs border border-slate-700 hover:border-emerald-500/50 transition-all inline-flex items-center gap-2 shadow-sm"
+                  className="px-4 py-3 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-semibold text-xs border border-slate-300 dark:border-slate-700 hover:border-emerald-500 transition-all inline-flex items-center gap-2 shadow-sm"
                   title="Download standard Excel matrix template"
                 >
-                  <Download size={15} className="text-emerald-400" />
+                  <Download size={15} className="text-emerald-600 dark:text-emerald-400" />
                   <span>Download Sample Template</span>
                 </a>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-6 pt-4 text-[11px] text-slate-500 border-t border-slate-800/80">
+              <div className="flex flex-wrap items-center justify-center gap-6 pt-4 text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800/80">
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 size={13} className="text-emerald-400" /> Auto-Detects Variants
                 </span>
@@ -352,17 +352,18 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
                   type="button"
                   onClick={handleProcessTechnicalData}
                   disabled={processing || loading}
-                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs transition-all shadow-lg shadow-emerald-900/30 flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50"
+                  className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 !text-white font-bold text-xs transition-all shadow-lg shadow-emerald-900/30 flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50"
+                  style={{ color: '#ffffff' }}
                 >
                   {processing ? (
                     <>
-                      <RefreshCw size={15} className="animate-spin text-white" />
-                      <span>Processing Matrix Data...</span>
+                      <RefreshCw size={15} className="animate-spin text-white" style={{ color: '#ffffff' }} />
+                      <span style={{ color: '#ffffff' }}>Processing Matrix Data...</span>
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 size={16} />
-                      <span>Process Technical Data</span>
+                      <CheckCircle2 size={16} style={{ color: '#ffffff' }} />
+                      <span style={{ color: '#ffffff' }}>Process Technical Data</span>
                     </>
                   )}
                 </button>

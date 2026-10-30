@@ -53,32 +53,33 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Top Banner / Welcome */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950/40 border border-slate-800 p-7 shadow-xl">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50 via-slate-50 to-teal-50 dark:from-slate-900 dark:via-slate-800 dark:to-emerald-950/40 border border-emerald-200/80 dark:border-slate-800 p-7 shadow-lg dark:shadow-xl">
         <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold mb-3">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-semibold mb-3">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse"></span>
             Automotive Spec Intelligence Engine
           </div>
-          <h2 className="text-2xl font-extrabold text-white tracking-tight sm:text-3xl">
+          <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight sm:text-3xl">
             Car Specification Management System
           </h2>
-          <p className="mt-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+          <p className="mt-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             Import Excel technical data, auto-match descriptions via 4-field composite keys,
             manage persistent vehicle colour images with custom order, and generate customer specification PDFs.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <button
               onClick={() => onNavigate('excel-import')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-lg shadow-emerald-900/30 active:scale-95"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold transition-all shadow-md shadow-emerald-900/30 active:scale-95"
+              style={{ color: '#ffffff' }}
             >
-              <FileSpreadsheet size={15} />
-              Import Technical Excel
+              <FileSpreadsheet size={15} style={{ color: '#ffffff' }} />
+              <span style={{ color: '#ffffff' }}>Import Technical Excel</span>
             </button>
             <button
               onClick={() => onNavigate('pdf-generator')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 text-xs font-bold transition-all shadow-sm active:scale-95"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-bold transition-all shadow-sm active:scale-95"
             >
-              <FileText size={15} className="text-emerald-400" />
+              <FileText size={15} className="text-emerald-600 dark:text-emerald-400" />
               Launch PDF Generator
             </button>
           </div>

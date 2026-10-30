@@ -701,45 +701,47 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
               <button
                 onClick={handleGeneratePdf}
                 disabled={generating || !currentVehicleId}
-                className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 text-white font-bold text-xs transition-all shadow-lg shadow-teal-900/30 flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50"
+                className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 !text-white font-bold text-xs transition-all shadow-lg shadow-teal-900/30 flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50"
+                style={{ color: '#ffffff' }}
               >
                 {generating ? (
                   <>
-                    <RefreshCw size={16} className="animate-spin text-white" />
-                    <span>Compiling PDF Document...</span>
+                    <RefreshCw size={16} className="animate-spin text-white" style={{ color: '#ffffff' }} />
+                    <span style={{ color: '#ffffff' }}>Compiling PDF Document...</span>
                   </>
                 ) : (
                   <>
-                    <FileText size={16} />
-                    <span>Generate Customer PDF</span>
+                    <FileText size={16} style={{ color: '#ffffff' }} />
+                    <span style={{ color: '#ffffff' }}>Generate Customer PDF</span>
                   </>
                 )}
               </button>
 
               {/* Last Generated Quick Actions */}
               {lastGenerated && (
-                <div className="p-4 rounded-xl bg-teal-500/10 border border-teal-500/30 space-y-3 animate-in fade-in">
-                  <div className="flex items-center gap-2 text-teal-300 font-bold text-xs">
-                    <CheckCircle2 size={16} />
+                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-500/30 space-y-3 animate-in fade-in shadow-sm">
+                  <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-300 font-extrabold text-xs">
+                    <CheckCircle2 size={16} className="text-emerald-600 dark:text-emerald-400" />
                     <span>PDF Ready for Download</span>
                   </div>
-                  <p className="text-[11px] font-mono text-slate-300 truncate" title={lastGenerated.filename}>
+                  <p className="text-[11px] font-mono font-bold text-slate-800 dark:text-slate-200 bg-white/90 dark:bg-slate-900/90 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-800 truncate" title={lastGenerated.filename}>
                     {lastGenerated.filename}
                   </p>
                   <div className="flex items-center gap-2">
                     <a
                       href={lastGenerated.downloadUrl}
                       download
-                      className="flex-1 py-2 px-3 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow"
+                      className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                      style={{ color: '#ffffff' }}
                     >
-                      <Download size={13} />
-                      <span>Download</span>
+                      <Download size={13} style={{ color: '#ffffff', stroke: '#ffffff' }} />
+                      <span style={{ color: '#ffffff' }}>Download</span>
                     </a>
                     <button
                       onClick={() => setPreviewPdfUrl(lastGenerated.previewUrl)}
-                      className="py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition-colors flex items-center gap-1.5"
+                      className="py-2 px-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm"
                     >
-                      <Eye size={13} />
+                      <Eye size={13} className="text-slate-500 dark:text-slate-400" />
                       <span>Preview</span>
                     </button>
                   </div>
@@ -748,9 +750,9 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
             </div>
 
             {/* Document Quality Note */}
-            <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800/80 text-xs text-slate-400 space-y-2">
-              <strong className="text-slate-200 block font-semibold">Print & Layout Standards</strong>
-              <p className="text-[11px] leading-relaxed text-slate-400">
+            <div className="p-4 rounded-xl bg-slate-100 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800/80 text-xs text-slate-600 dark:text-slate-400 space-y-2">
+              <strong className="text-slate-900 dark:text-slate-200 block font-semibold">Print & Layout Standards</strong>
+              <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
                 Generated strictly in A4 Portrait with standard margins, matching automotive dealer specifications. Top right company logo is embedded directly from assets.
               </p>
             </div>
@@ -761,13 +763,13 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
       {/* Water Filling & Magic Loading Modal (Portaled directly to document.body for full viewport coverage) */}
       {generating && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="glass-panel max-w-sm w-full rounded-3xl p-8 border border-teal-500/40 shadow-[0_0_60px_rgba(20,184,166,0.25)] flex flex-col items-center text-center space-y-6 relative overflow-hidden bg-gradient-to-b from-slate-900/95 via-slate-900/90 to-slate-950/95">
+          <div className="max-w-sm w-full rounded-3xl p-8 border border-emerald-500/40 shadow-[0_0_60px_rgba(16,185,129,0.25)] flex flex-col items-center text-center space-y-6 relative overflow-hidden bg-slate-900 text-white">
             {/* Ambient glows */}
             <div className="absolute -top-20 -left-20 w-44 h-44 bg-teal-500/20 rounded-full blur-3xl pointer-events-none" />
             <div className="absolute -bottom-20 -right-20 w-44 h-44 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
 
             {/* The Liquid Glass Orb Vessel */}
-            <div className="relative w-36 h-36 rounded-full border-2 border-teal-400/50 bg-slate-950/90 overflow-hidden shadow-[inset_0_0_20px_rgba(0,0,0,0.8),0_0_35px_rgba(20,184,166,0.35)] ring-4 ring-teal-500/20 flex items-center justify-center">
+            <div className="relative w-36 h-36 rounded-full border-2 border-teal-400/50 bg-slate-950 overflow-hidden shadow-[inset_0_0_20px_rgba(0,0,0,0.8),0_0_35px_rgba(20,184,166,0.35)] ring-4 ring-teal-500/20 flex items-center justify-center">
               {/* Animated rising liquid */}
               <div
                 className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-teal-700 via-teal-500 to-emerald-400 transition-all duration-150 ease-out"
@@ -807,23 +809,23 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
 
             {/* Magic Text Messaging */}
             <div className="space-y-2 relative z-10 max-w-xs">
-              <h3 className="text-base font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-teal-200 via-emerald-300 to-teal-100 flex items-center justify-center gap-2">
-                <span>✨ Magic is happening, please wait...</span>
+              <h3 className="text-base font-extrabold text-emerald-400 flex items-center justify-center gap-2 drop-shadow">
+                <span>✨ Compiling Specification PDF...</span>
               </h3>
-              <p className="text-xs text-slate-300 font-medium min-h-[36px] flex items-center justify-center transition-all duration-300 animate-in fade-in">
+              <p className="text-xs text-slate-200 font-medium min-h-[36px] flex items-center justify-center transition-all duration-300 animate-in fade-in">
                 {magicMessages[magicMessageIndex]}
               </p>
             </div>
 
             {/* Bottom Progress Track */}
             <div className="w-full space-y-1.5 relative z-10 pt-1">
-              <div className="w-full h-2 bg-slate-950/80 rounded-full overflow-hidden p-0.5 border border-slate-800 shadow-inner">
+              <div className="w-full h-2 bg-slate-950 rounded-full overflow-hidden p-0.5 border border-slate-700 shadow-inner">
                 <div
                   className="h-full bg-gradient-to-r from-teal-500 via-emerald-400 to-teal-300 rounded-full transition-all duration-200 shadow-[0_0_10px_rgba(20,184,166,0.6)]"
                   style={{ width: `${waterProgress}%` }}
                 />
               </div>
-              <div className="flex justify-between text-[10px] font-mono text-slate-500">
+              <div className="flex justify-between text-[10px] font-mono text-slate-400">
                 <span>Arabia One PDF Engine</span>
                 <span>A4 Portrait Spec</span>
               </div>
@@ -836,11 +838,11 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
       {/* Live PDF Preview Modal (Portaled directly to document.body for full viewport coverage) */}
       {previewPdfUrl && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-          <div className="w-full max-w-5xl h-[92vh] sm:h-[90vh] bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
-            <div className="p-3 sm:p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950/70">
+          <div className="w-full max-w-5xl h-[92vh] sm:h-[90vh] bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-950/70">
               <div className="flex items-center gap-2 min-w-0">
-                <FileText size={16} className="text-teal-400 shrink-0" />
-                <h4 className="text-xs sm:text-sm font-bold text-white truncate max-w-[180px] sm:max-w-none">
+                <FileText size={16} className="text-emerald-600 dark:text-teal-400 shrink-0" />
+                <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate max-w-[180px] sm:max-w-none">
                   Automotive Spec Sheet Preview
                 </h4>
               </div>
@@ -848,20 +850,21 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                 <a
                   href={previewPdfUrl.replace('/preview/', '/download/')}
                   download
-                  className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold transition-colors flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
+                  style={{ color: '#ffffff' }}
                 >
-                  <Download size={13} />
-                  <span>Download</span>
+                  <Download size={13} style={{ color: '#ffffff', stroke: '#ffffff' }} />
+                  <span style={{ color: '#ffffff' }}>Download</span>
                 </a>
                 <button
                   onClick={() => setPreviewPdfUrl(null)}
-                  className="p-1.5 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl transition-colors"
+                  className="p-1.5 text-slate-600 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-xl transition-colors"
                 >
                   <X size={16} />
                 </button>
               </div>
             </div>
-            <div className="flex-1 bg-slate-950">
+            <div className="flex-1 bg-slate-100 dark:bg-slate-950">
               <iframe
                 src={previewPdfUrl}
                 title="Specification PDF Preview"

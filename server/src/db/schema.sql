@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS specification_dictionary (
     option_value TEXT NOT NULL,
     customer_description TEXT NOT NULL,
     option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A')) DEFAULT 'N/A',
+    is_highlighted INTEGER DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(option_code, option_value)
@@ -57,6 +58,7 @@ CREATE TABLE IF NOT EXISTS model_specifications (
     option_value TEXT NOT NULL,
     customer_description TEXT NOT NULL,
     option_type TEXT NOT NULL CHECK(option_type IN ('Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A')) DEFAULT 'N/A',
+    is_highlighted INTEGER DEFAULT 0,
     source TEXT DEFAULT 'dictionary',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,

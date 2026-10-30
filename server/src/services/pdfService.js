@@ -307,9 +307,11 @@ function buildSpecSheetHtml({
         <table class="spec-card-table">
           <tbody>
             ${specs.map((s, idx) => `
-              <tr class="${idx % 2 === 1 ? 'alt-row' : ''}">
-                <td class="spec-key">${escapeHtml(s.option_value || s.option_code)}</td>
-                <td class="spec-val">${escapeHtml(s.customer_description || `${s.option_code} - ${s.option_value}`)}</td>
+              <tr class="${idx % 2 === 1 ? 'alt-row' : ''} ${s.is_highlighted ? 'highlighted-spec-row' : ''}">
+                <td class="spec-key ${s.is_highlighted ? 'highlighted-spec-key' : ''}">${escapeHtml(s.option_value || s.option_code)}</td>
+                <td class="spec-val ${s.is_highlighted ? 'highlighted-spec-val' : ''}">
+                  <span class="spec-val-text ${s.is_highlighted ? 'highlighted-text' : ''}">${escapeHtml(s.customer_description || `${s.option_code} - ${s.option_value}`)}</span>
+                </td>
               </tr>
             `).join('')}
           </tbody>
@@ -338,11 +340,13 @@ function buildSpecSheetHtml({
           <tbody>
             ${rows.map((row, idx) => `
               <tr class="${idx % 2 === 1 ? 'alt-row' : ''}">
-                <td class="feature-col left-col">
-                  <span class="feature-title">${escapeHtml(row.left.customer_description || row.left.option_value || row.left.option_code)}</span>
+                <td class="feature-col left-col ${row.left && Boolean(row.left.is_highlighted) ? 'highlighted-feature' : ''}">
+                  <span class="feature-title ${row.left && Boolean(row.left.is_highlighted) ? 'highlighted-text' : ''}">${escapeHtml(row.left.customer_description || row.left.option_value || row.left.option_code)}</span>
                 </td>
-                <td class="feature-col right-col">
-                  ${row.right ? `<span class="feature-title">${escapeHtml(row.right.customer_description || row.right.option_value || row.right.option_code)}</span>` : ''}
+                <td class="feature-col right-col ${row.right && Boolean(row.right.is_highlighted) ? 'highlighted-feature' : ''}">
+                  ${row.right ? `
+                    <span class="feature-title ${Boolean(row.right.is_highlighted) ? 'highlighted-text' : ''}">${escapeHtml(row.right.customer_description || row.right.option_value || row.right.option_code)}</span>
+                  ` : ''}
                 </td>
               </tr>
             `).join('')}
@@ -604,6 +608,31 @@ function buildSpecSheetHtml({
       display: block;
       line-height: 1.35;
     }
+
+    /* Highlighted Specifications (Custom Requested Highlight in PDF) */
+    .highlighted-feature,
+    .highlighted-spec-row {
+      background: #f7f9f2 !important; /* Clean, subtle tint (replaces dark yellow) */
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .left-col.highlighted-feature,
+    .right-col.highlighted-feature,
+    .highlighted-spec-key {
+      border-left: 4px solid #526e17 !important; /* Elegant Arabia One Olive accent border */
+      padding-left: 12px !important;
+    }
+    .highlighted-text {
+      font-weight: 800 !important;
+      color: #223806 !important; /* Crisp, high-contrast bold text */
+    }
+    .feature-content-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+   
   </style>
 </head>
 <body>

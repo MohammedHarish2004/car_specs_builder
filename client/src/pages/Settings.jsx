@@ -117,34 +117,34 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
           <button
             onClick={fetchStats}
             disabled={loading}
-            className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50"
+            className="self-start sm:self-auto px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-semibold flex items-center gap-2 transition-colors disabled:opacity-50 shadow-sm"
           >
-            <RefreshCw size={13} className={loading ? 'animate-spin text-emerald-400' : ''} />
+            <RefreshCw size={13} className={loading ? 'animate-spin text-emerald-600 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400'} />
             <span>Refresh Stats</span>
           </button>
         </div>
 
         {/* Database & Optimization Section */}
         <div className="mt-6 space-y-4">
-          <div className="p-5 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0 mt-0.5">
+              <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0 mt-0.5">
                 <Database size={22} />
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <h4 className="text-sm font-bold text-white">SQLite3 Database Engine</h4>
-                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 text-[10px] font-semibold border border-emerald-500/20">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">SQLite3 Database Engine</h4>
+                  <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100/80 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold border border-emerald-300 dark:border-emerald-500/30">
                     <CheckCircle2 size={11} /> WAL Mode Active
                   </span>
                 </div>
-                <p className="text-xs text-slate-400">
-                  Storage location: <code className="text-emerald-400 font-mono text-[11px] bg-slate-900 px-1.5 py-0.5 rounded">data/car_spec.sqlite</code>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Storage location: <code className="text-emerald-800 dark:text-emerald-400 font-mono text-[11px] bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">data/car_spec.sqlite</code>
                 </p>
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-400">
-                  <span>Database Size: <strong className="text-white font-mono">{formatBytes(stats?.dbSize)}</strong></span>
+                <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-600 dark:text-slate-400">
+                  <span>Database Size: <strong className="text-slate-900 dark:text-slate-100 font-mono font-extrabold">{formatBytes(stats?.dbSize)}</strong></span>
                   <span>•</span>
-                  <span>Foreign Keys: <strong className="text-emerald-400">Enabled</strong></span>
+                  <span>Foreign Keys: <strong className="text-emerald-800 dark:text-emerald-400 font-bold">Enabled</strong></span>
                 </div>
               </div>
             </div>
@@ -152,27 +152,28 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
             <button
               onClick={handleOptimize}
               disabled={optimizing}
-              className="px-4 py-2.5 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center justify-center gap-2 transition-all shrink-0 shadow-sm active:scale-98 disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shrink-0 shadow-md shadow-emerald-900/20 active:scale-98 disabled:opacity-50"
+              style={{ color: '#ffffff' }}
               title="Runs VACUUM and PRAGMA optimize on SQLite database to compact disk storage"
             >
-              <Zap size={14} className={optimizing ? 'animate-spin text-amber-400' : 'text-emerald-400'} />
-              <span>{optimizing ? 'Compacting Database...' : 'Compact & Optimize Database'}</span>
+              <Zap size={14} className={optimizing ? 'animate-spin text-amber-300' : ''} style={{ color: '#ffffff', stroke: '#ffffff' }} />
+              <span style={{ color: '#ffffff' }}>{optimizing ? 'Compacting Database...' : 'Compact & Optimize Database'}</span>
             </button>
           </div>
 
           {/* Backup ZIP Export Card */}
-          <div className="p-5 rounded-xl bg-slate-950/60 border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 shrink-0 mt-0.5">
+              <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0 mt-0.5">
                 <FolderArchive size={22} />
               </div>
               <div className="space-y-1">
-                <h4 className="text-sm font-bold text-white">Full Application Backup (ZIP)</h4>
-                <p className="text-xs text-slate-400">
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white">Full Application Backup (ZIP)</h4>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Bundles the entire SQLite database file and all vehicle colour render images into a portable, compressed archive.
                 </p>
-                <div className="text-[11px] text-slate-500 pt-0.5">
-                  Includes: <span className="text-slate-300">car_spec.sqlite + uploads/colors/</span>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
+                  Includes: <span className="text-slate-800 dark:text-slate-300 font-medium">car_spec.sqlite + uploads/colors/</span>
                 </div>
               </div>
             </div>
@@ -180,10 +181,11 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
             <button
               onClick={handleBackup}
               disabled={backingUp}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shrink-0 shadow-lg shadow-blue-900/30 active:scale-98 disabled:opacity-50"
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 !text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shrink-0 shadow-lg shadow-blue-900/30 active:scale-98 disabled:opacity-50"
+              style={{ color: '#ffffff' }}
             >
-              <Download size={14} className={backingUp ? 'animate-bounce' : ''} />
-              <span>{backingUp ? 'Compiling Archive...' : 'Download Full Backup ZIP'}</span>
+              <Download size={14} className={backingUp ? 'animate-bounce' : ''} style={{ color: '#ffffff', stroke: '#ffffff' }} />
+              <span style={{ color: '#ffffff' }}>{backingUp ? 'Compiling Archive...' : 'Download Full Backup ZIP'}</span>
             </button>
           </div>
         </div>

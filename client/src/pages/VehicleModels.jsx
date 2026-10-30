@@ -777,7 +777,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 <button
                   type="submit"
                   disabled={saveLoading}
-                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center gap-2 shadow-md shadow-emerald-900/30"
+                  className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 !text-white font-semibold flex items-center gap-2 shadow-md shadow-emerald-900/30"
+                  style={{ color: '#ffffff' }}
                 >
                   {saveLoading ? 'Saving...' : 'Save Changes'}
                 </button>
@@ -809,7 +810,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               </button>
               <button
                 onClick={() => handleDelete(deletingId)}
-                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-md shadow-rose-900/30"
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 !text-white text-xs font-bold shadow-md shadow-rose-900/30"
+                style={{ color: '#ffffff' }}
               >
                 Confirm Delete
               </button>

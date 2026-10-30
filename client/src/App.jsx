@@ -34,6 +34,29 @@ export default function App() {
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  // Dark / White Theme State with LocalStorage Persistence
+  const [theme, setTheme] = useState(() => {
+    return localStorage.getItem('arabia_one_theme') || 'dark';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('arabia_one_theme', theme);
+    const root = document.documentElement;
+    if (theme === 'light') {
+      root.classList.remove('dark');
+      root.classList.add('light');
+      root.setAttribute('data-theme', 'light');
+    } else {
+      root.classList.remove('light');
+      root.classList.add('dark');
+      root.setAttribute('data-theme', 'dark');
+    }
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
   // Toast helper
   const showToast = ({ type = 'info', title = '', message = '' }) => {
     const id = Date.now() + Math.random().toString(36).substring(2, 5);
@@ -132,6 +155,8 @@ export default function App() {
           isFullScreen={isFullScreen}
           onToggleFullScreen={() => setIsFullScreen((prev) => !prev)}
           onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
 
         {/* Page Container with React Router */}

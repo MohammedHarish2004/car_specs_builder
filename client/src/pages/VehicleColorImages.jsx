@@ -553,10 +553,11 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                   setNewColorName('');
                   setShowAddColorModal(true);
                 }}
-                className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-md shadow-amber-900/30 flex items-center justify-center gap-2 shrink-0 active:scale-95"
+                className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 !text-white text-xs font-bold transition-all shadow-md shadow-amber-900/30 flex items-center justify-center gap-2 shrink-0 active:scale-95"
+                style={{ color: '#ffffff' }}
               >
-                <Plus size={15} />
-                <span>Add Colour Creation</span>
+                <Plus size={15} style={{ color: '#ffffff' }} />
+                <span style={{ color: '#ffffff' }}>Add Colour Creation</span>
               </button>
             </div>
 
@@ -879,24 +880,25 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
               </div>
             </div>
           ) : (
-            <div className="glass-panel rounded-2xl p-12 text-center space-y-4 border border-slate-800">
-              <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
+            <div className="glass-panel bg-white dark:bg-slate-900 rounded-2xl p-12 text-center space-y-4 border border-slate-200 dark:border-slate-800">
+              <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
                 <Palette size={26} />
               </div>
-              <h3 className="text-base font-bold text-white">No Colour Variants Created Yet</h3>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Create colour options (such as <strong className="text-amber-400">Blue with Grey</strong> or{' '}
-                <strong className="text-amber-400">Grey with Black</strong>) to start uploading vehicle images.
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">No Colour Variants Created Yet</h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                Create colour options (such as <strong className="text-amber-700 dark:text-amber-400">Blue with Grey</strong> or{' '}
+                <strong className="text-amber-700 dark:text-amber-400">Grey with Black</strong>) to start uploading vehicle images.
               </p>
               <button
                 onClick={() => {
                   setNewColorName('');
                   setShowAddColorModal(true);
                 }}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold transition-all shadow-lg inline-flex items-center gap-2"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 !text-white text-xs font-bold transition-all shadow-lg inline-flex items-center gap-2"
+                style={{ color: '#ffffff' }}
               >
-                <Plus size={15} />
-                <span>+ Add First Colour Variant</span>
+                <Plus size={15} style={{ color: '#ffffff' }} />
+                <span style={{ color: '#ffffff' }}>+ Add First Colour Variant</span>
               </button>
             </div>
           )}

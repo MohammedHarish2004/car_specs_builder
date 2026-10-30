@@ -86,15 +86,15 @@ router.get('/', (req, res) => {
       `).all(vehicle.id);
 
       const findDict = db.prepare(`
-        SELECT customer_description, option_type 
+        SELECT customer_description, option_type, is_highlighted 
         FROM specification_dictionary 
         WHERE option_code = ? AND option_value = ?
       `);
 
       const insertSpec = db.prepare(`
         INSERT OR IGNORE INTO model_specifications 
-        (vehicle_model_id, option_code, option_value, customer_description, option_type, source)
-        VALUES (?, ?, ?, ?, ?, ?)
+        (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
 
       db.transaction(() => {
@@ -103,8 +103,9 @@ router.get('/', (req, res) => {
           const rawDesc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
           const desc = String(rawDesc).trim().toUpperCase();
           const type = dictMatch?.option_type || 'N/A';
+          const highlighted = dictMatch?.is_highlighted || 0;
           const src = dictMatch ? 'dictionary' : 'auto-generated';
-          insertSpec.run(vehicle.id, t.option_code, t.option_value, desc, type, src);
+          insertSpec.run(vehicle.id, t.option_code, t.option_value, desc, type, highlighted, src);
         });
       })();
     } else {
@@ -120,6 +121,12 @@ router.get('/', (req, res) => {
           ),
           option_type = (
             SELECT d.option_type 
+            FROM specification_dictionary d 
+            WHERE d.option_code = model_specifications.option_code 
+              AND d.option_value = model_specifications.option_value
+          ),
+          is_highlighted = (
+            SELECT COALESCE(d.is_highlighted, 0)
             FROM specification_dictionary d 
             WHERE d.option_code = model_specifications.option_code 
               AND d.option_value = model_specifications.option_value
@@ -143,6 +150,7 @@ router.get('/', (req, res) => {
         s.option_value,
         s.customer_description,
         s.option_type,
+        s.is_highlighted,
         s.source,
         s.updated_at
       FROM model_specifications s
@@ -180,22 +188,24 @@ router.post('/save', (req, res) => {
 
     const updateSpecStmt = db.prepare(`
       INSERT INTO model_specifications 
-        (vehicle_model_id, option_code, option_value, customer_description, option_type, source, updated_at)
-      VALUES (?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)
+        (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)
       ON CONFLICT(vehicle_model_id, option_code, option_value) DO UPDATE SET
         customer_description = excluded.customer_description,
         option_type = excluded.option_type,
+        is_highlighted = excluded.is_highlighted,
         source = 'manual',
         updated_at = CURRENT_TIMESTAMP
     `);
 
     const upsertDictStmt = db.prepare(`
       INSERT INTO specification_dictionary
-        (option_code, option_value, customer_description, option_type, updated_at)
-      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        (option_code, option_value, customer_description, option_type, is_highlighted, updated_at)
+      VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(option_code, option_value) DO UPDATE SET
         customer_description = excluded.customer_description,
         option_type = excluded.option_type,
+        is_highlighted = excluded.is_highlighted,
         updated_at = CURRENT_TIMESTAMP
     `);
 
@@ -204,6 +214,7 @@ router.post('/save', (req, res) => {
       SET 
         customer_description = ?,
         option_type = ?,
+        is_highlighted = ?,
         source = 'dictionary',
         updated_at = CURRENT_TIMESTAMP
       WHERE option_code = ? 
@@ -218,11 +229,12 @@ router.post('/save', (req, res) => {
         const optionValue = String(spec.option_value || '').trim();
         const customerDesc = String(spec.customer_description || `${optionCode} - ${optionValue}`).trim().toUpperCase();
         const optionType = spec.option_type || 'N/A';
+        const highlighted = spec.is_highlighted ? 1 : 0;
 
         if (!optionCode || !optionValue) continue;
 
         // 1. Update this vehicle's specification (marked as manual)
-        updateSpecStmt.run(vehicleId, optionCode, optionValue, customerDesc, optionType);
+        updateSpecStmt.run(vehicleId, optionCode, optionValue, customerDesc, optionType, highlighted);
 
         // 2. Sync to reusable dictionary by (option_code + option_value)
         if (syncDictionary) {
@@ -230,13 +242,15 @@ router.post('/save', (req, res) => {
             optionCode,
             optionValue,
             customerDesc,
-            optionType
+            optionType,
+            highlighted
           );
 
           // 3. Immediately propagate to all other vehicles sharing this option
           propagateOtherVehiclesStmt.run(
             customerDesc,
             optionType,
+            highlighted,
             optionCode,
             optionValue,
             vehicleId
@@ -250,6 +264,64 @@ router.post('/save', (req, res) => {
     res.json({
       success: true,
       message: `Successfully saved ${specifications.length} specifications for ${vehicle.car_name || vehicle.katashiki}.`,
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3b. Update a single specification option and sync to dictionary immediately
+router.put('/:id', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { id } = req.params;
+    const { customer_description, option_type, is_highlighted, syncDictionary = true } = req.body;
+
+    const spec = db.prepare('SELECT * FROM model_specifications WHERE id = ?').get(id);
+    if (!spec) {
+      return res.status(404).json({ success: false, error: 'Specification record not found.' });
+    }
+
+    const desc = customer_description !== undefined ? String(customer_description).trim().toUpperCase() : spec.customer_description;
+    const type = option_type !== undefined ? option_type : spec.option_type;
+    const highlighted = is_highlighted !== undefined ? (is_highlighted ? 1 : 0) : (spec.is_highlighted || 0);
+
+    db.transaction(() => {
+      // 1. Update this vehicle's specification
+      db.prepare(`
+        UPDATE model_specifications
+        SET customer_description = ?, option_type = ?, is_highlighted = ?, source = 'manual', updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(desc, type, highlighted, id);
+
+      // 2. Sync to reusable specification_dictionary by option_code + option_value
+      if (syncDictionary) {
+        db.prepare(`
+          INSERT INTO specification_dictionary
+            (option_code, option_value, customer_description, option_type, is_highlighted, updated_at)
+          VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(option_code, option_value) DO UPDATE SET
+            customer_description = excluded.customer_description,
+            option_type = excluded.option_type,
+            is_highlighted = excluded.is_highlighted,
+            updated_at = CURRENT_TIMESTAMP
+        `).run(spec.option_code, spec.option_value, desc, type, highlighted);
+
+        // 3. Propagate to other vehicles
+        db.prepare(`
+          UPDATE model_specifications
+          SET customer_description = ?, option_type = ?, is_highlighted = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
+          WHERE option_code = ? AND option_value = ? AND vehicle_model_id != ? AND source != 'manual'
+        `).run(desc, type, highlighted, spec.option_code, spec.option_value, spec.vehicle_model_id);
+      }
+    })();
+
+    const updated = db.prepare('SELECT * FROM model_specifications WHERE id = ?').get(id);
+
+    res.json({
+      success: true,
+      message: `Updated specification and synced to dictionary.`,
+      item: updated
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

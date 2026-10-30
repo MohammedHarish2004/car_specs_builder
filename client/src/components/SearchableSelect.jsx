@@ -23,14 +23,17 @@ export default function SearchableSelect({
     options.find((opt) => String(opt.value) === String(value)) ||
     (value && typeof value === 'object' ? value : null);
 
+  // Check if white / light mode is active
+  const isLight = typeof document !== 'undefined' && document.documentElement.classList.contains('light');
+
   const customStyles = {
     control: (base, state) => ({
       ...base,
-      backgroundColor: '#0f172a', // bg-slate-900
-      borderColor: state.isFocused ? '#10b981' : '#334155', // emerald-500 or slate-700
-      borderRadius: '0.75rem', // rounded-xl
+      backgroundColor: isLight ? '#ffffff' : '#0f172a',
+      borderColor: state.isFocused ? '#10b981' : isLight ? '#cbd5e1' : '#334155',
+      borderRadius: '0.75rem',
       padding: '1px 2px',
-      fontSize: '0.75rem', // text-xs
+      fontSize: '0.75rem',
       minHeight: '38px',
       boxShadow: state.isFocused ? '0 0 0 1px #10b981' : 'none',
       fontFamily: isMono
@@ -39,7 +42,7 @@ export default function SearchableSelect({
       fontWeight: '600',
       cursor: 'pointer',
       '&:hover': {
-        borderColor: state.isFocused ? '#10b981' : '#475569',
+        borderColor: state.isFocused ? '#10b981' : isLight ? '#94a3b8' : '#475569',
       },
     }),
     valueContainer: (base) => ({
@@ -48,27 +51,29 @@ export default function SearchableSelect({
     }),
     singleValue: (base) => ({
       ...base,
-      color: '#ffffff',
+      color: isLight ? '#0f172a' : '#ffffff',
       fontWeight: '600',
     }),
     placeholder: (base) => ({
       ...base,
-      color: '#64748b',
+      color: isLight ? '#94a3b8' : '#64748b',
       fontWeight: '500',
     }),
     input: (base) => ({
       ...base,
-      color: '#ffffff',
+      color: isLight ? '#0f172a' : '#ffffff',
       fontFamily: isMono
         ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
         : 'inherit',
     }),
     menu: (base) => ({
       ...base,
-      backgroundColor: '#0b1329',
+      backgroundColor: isLight ? '#ffffff' : '#0b1329',
       borderRadius: '0.75rem',
-      border: '1px solid #334155',
-      boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.6)',
+      border: isLight ? '1px solid #e2e8f0' : '1px solid #334155',
+      boxShadow: isLight
+        ? '0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05)'
+        : '0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 8px 10px -6px rgba(0, 0, 0, 0.6)',
       overflow: 'hidden',
       zIndex: 9999,
       marginTop: '4px',
@@ -85,21 +90,25 @@ export default function SearchableSelect({
         width: '6px',
       },
       '&::-webkit-scrollbar-track': {
-        background: '#0f172a',
+        background: isLight ? '#f8fafc' : '#0f172a',
       },
       '&::-webkit-scrollbar-thumb': {
-        background: '#334155',
+        background: isLight ? '#cbd5e1' : '#334155',
         borderRadius: '3px',
       },
     }),
     option: (base, state) => ({
       ...base,
       backgroundColor: state.isSelected
-        ? '#059669' // emerald-600
+        ? '#059669'
         : state.isFocused
-        ? '#1e293b' // slate-800
+        ? (isLight ? '#f1f5f9' : '#1e293b')
         : 'transparent',
-      color: state.isSelected ? '#ffffff' : state.isFocused ? '#f8fafc' : '#cbd5e1',
+      color: state.isSelected
+        ? '#ffffff'
+        : state.isFocused
+        ? (isLight ? '#0f172a' : '#f8fafc')
+        : (isLight ? '#334155' : '#cbd5e1'),
       fontSize: '0.75rem',
       fontWeight: state.isSelected ? '700' : '500',
       fontFamily: isMono
@@ -119,7 +128,7 @@ export default function SearchableSelect({
       color: state.isFocused ? '#10b981' : '#64748b',
       padding: '6px 8px',
       '&:hover': {
-        color: '#ffffff',
+        color: isLight ? '#0f172a' : '#ffffff',
       },
     }),
     clearIndicator: (base) => ({
@@ -132,7 +141,7 @@ export default function SearchableSelect({
     }),
     indicatorSeparator: (base) => ({
       ...base,
-      backgroundColor: '#334155',
+      backgroundColor: isLight ? '#e2e8f0' : '#334155',
       margin: '6px 0',
     }),
     noOptionsMessage: (base) => ({

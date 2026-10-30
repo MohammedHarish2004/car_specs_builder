@@ -51,8 +51,22 @@ export function initSchema(databaseInstance = null) {
     // Ignore
   }
 
-  // Execute schema definitions
-  targetDb.exec(schemaSql);
+    // Execute schema definitions
+    targetDb.exec(schemaSql);
+
+    // Ensure is_highlighted column exists in specification_dictionary and model_specifications
+    try {
+      const dictInfo = targetDb.prepare("PRAGMA table_info(specification_dictionary)").all();
+      if (dictInfo.length > 0 && !dictInfo.some(c => c.name === 'is_highlighted')) {
+        targetDb.exec("ALTER TABLE specification_dictionary ADD COLUMN is_highlighted INTEGER DEFAULT 0;");
+      }
+      const specInfo = targetDb.prepare("PRAGMA table_info(model_specifications)").all();
+      if (specInfo.length > 0 && !specInfo.some(c => c.name === 'is_highlighted')) {
+        targetDb.exec("ALTER TABLE model_specifications ADD COLUMN is_highlighted INTEGER DEFAULT 0;");
+      }
+    } catch (e) {
+      // Ignore
+    }
 
   // Guarantee all customer descriptions in specs and dictionary are strictly UPPERCASE
   try {

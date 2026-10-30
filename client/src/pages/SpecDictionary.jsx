@@ -49,7 +49,8 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     option_code: '',
     option_value: '',
     customer_description: '',
-    option_type: 'N/A'
+    option_type: 'N/A',
+    is_highlighted: 0
   });
   const [addingRule, setAddingRule] = useState(false);
 
@@ -249,19 +250,53 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     setItems(copy);
   };
 
+  // Handle inline highlight toggle with instant persistence
+  const handleHighlightChange = async (index, isChecked) => {
+    const copy = [...items];
+    const item = copy[index];
+    const newHighlight = isChecked ? 1 : 0;
+    copy[index].is_highlighted = newHighlight;
+    setItems([...copy]);
+
+    try {
+      await api.updateDictionaryItem(item.id, {
+        customer_description: item.customer_description,
+        option_type: item.option_type,
+        is_highlighted: newHighlight
+      });
+      setOriginalItems(prev => prev.map(o => o.id === item.id ? { ...o, is_highlighted: newHighlight } : o));
+      if (showToast) {
+        showToast({
+          type: 'info',
+          title: newHighlight ? 'Marked as Highlight' : 'Unmarked Highlight',
+          message: `${item.option_code} - ${item.option_value} ${newHighlight ? 'will be highlighted in PDF' : 'unhighlighted'}.`
+        });
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({
+          type: 'error',
+          title: 'Update Failed',
+          message: err.message
+        });
+      }
+    }
+  };
+
   // Save single item
   const handleSaveItem = async (index) => {
     const item = items[index];
     try {
       const res = await api.updateDictionaryItem(item.id, {
         customer_description: item.customer_description,
-        option_type: item.option_type
+        option_type: item.option_type,
+        is_highlighted: item.is_highlighted ? 1 : 0
       });
       if (res.success) {
         const copy = [...items];
         copy[index]._isDirty = false;
         setItems(copy);
-        setOriginalItems(prev => prev.map(o => o.id === item.id ? { ...o, customer_description: item.customer_description, option_type: item.option_type } : o));
+        setOriginalItems(prev => prev.map(o => o.id === item.id ? { ...o, customer_description: item.customer_description, option_type: item.option_type, is_highlighted: item.is_highlighted } : o));
         if (showToast) {
           showToast({
             type: 'success',
@@ -363,7 +398,8 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           option_code: '',
           option_value: '',
           customer_description: '',
-          option_type: 'N/A'
+          option_type: 'N/A',
+          is_highlighted: 0
         });
         loadDictionary();
         if (showToast) {
@@ -431,15 +467,6 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
               <span>{syncing ? 'Syncing...' : 'Sync to Vehicles'}</span>
             </button>
 
-            <button
-              onClick={() => setShowDeleteAllModal(true)}
-              disabled={items.length === 0 && (stats.total || 0) === 0}
-              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:border-rose-500/50 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-40"
-              title="Delete all dictionary rules permanently"
-            >
-              <Trash2 size={13} className="text-rose-400" />
-              <span>Delete All</span>
-            </button>
           </div>
         </div>
 
@@ -484,6 +511,12 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown' || e.key === 'Enter') {
+                  e.preventDefault();
+                  focusDictionaryRow(0);
+                }
+              }}
               placeholder="Search Option Code, Value, or Customer Description..."
               className="w-full bg-slate-900 border border-slate-700/80 rounded-xl pl-9 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500"
             />
@@ -515,6 +548,11 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
             <span>
               Showing <strong className="text-white">{items.length}</strong> matching dictionary rules
             </span>
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 text-[10px] text-slate-300">
+              <span className="font-mono text-purple-400 font-bold">↑</span>
+              <span className="font-mono text-purple-400 font-bold">↓</span>
+              <span>Arrow Keys Navigate Rules</span>
+            </span>
             {selectedIds.size > 0 && (
               <span className="px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30 font-bold text-[11px] flex items-center gap-1.5 animate-in fade-in">
                 <CheckCircle2 size={12} className="text-purple-400" />
@@ -545,7 +583,20 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           </div>
         </div>
 
-        <div className={`overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 ${isFullScreen ? 'max-h-[calc(100vh-230px)]' : 'max-h-[620px]'} overflow-y-auto`}>
+        <div
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              focusDictionaryRow(activeItemIndex + 1);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              focusDictionaryRow(activeItemIndex - 1);
+            }
+          }}
+          className={`overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 focus:outline-none focus:ring-1 focus:ring-purple-500/30 ${isFullScreen ? 'max-h-[calc(100vh-230px)]' : 'max-h-[620px]'} overflow-y-auto`}
+        >
           <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="bg-slate-900/90 text-slate-400 text-[11px] uppercase tracking-wider sticky top-0 z-10 border-b border-slate-800">
               <tr>
@@ -566,82 +617,128 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                 <th className="py-3 px-4 w-48 min-w-[160px] max-w-[220px] text-slate-200">Option Value</th>
                 <th className="py-3 px-4 min-w-[320px] text-teal-300">Specification Details (Customer)</th>
                 <th className="py-3 px-4 w-36 min-w-[135px] text-center whitespace-nowrap">Option Type</th>
+                <th className="py-3 px-3 w-28 text-center whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-bold">Highlight</th>
                 <th className="py-3 px-3 w-24 text-center shrink-0">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 text-slate-300">
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="py-12 text-center text-slate-400 space-y-2">
+                  <td colSpan="8" className="py-12 text-center text-slate-400 space-y-2">
                     <p className="font-semibold text-slate-300">No dictionary rules found.</p>
-                    <p className="text-xs">Add a new rule or save options from Model Specification Master with "Save to Reusable Dictionary" checked.</p>
+                    <p className="text-xs">Add a new rule or fetch and edit options from Model Specification Master.</p>
                   </td>
                 </tr>
               ) : (
-                items.map((item, idx) => (
-                  <tr
-                    key={item.id}
-                    className={`transition-colors group ${
-                      selectedIds.has(item.id)
-                        ? 'bg-purple-950/40 border-l-2 border-l-purple-500'
-                        : item._isDirty
-                        ? 'bg-purple-950/25'
-                        : 'hover:bg-slate-800/30'
-                    }`}
-                  >
-                    <td className="py-2.5 px-3 text-center shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.has(item.id)}
-                        onChange={() => toggleSelectItem(item.id)}
-                        className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500 accent-purple-600 cursor-pointer"
-                      />
-                    </td>
-                    <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px] shrink-0">
-                      {idx + 1}
-                    </td>
-                    <td className="py-2.5 px-4 font-bold text-emerald-400 font-mono break-words text-xs">
-                      {item.option_code}
-                    </td>
-                    <td className="py-2.5 px-4 font-mono text-slate-200 w-48 max-w-[220px]">
-                      <div
-                        className="line-clamp-2 break-words text-xs leading-snug text-slate-200 select-text"
-                        title={item.option_value}
-                      >
-                        {item.option_value}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4 min-w-[320px]">
-                      <input
-                        type="text"
-                        value={item.customer_description || ''}
-                        onChange={(e) => handleDescriptionChange(idx, e.target.value.toUpperCase())}
-                        className="w-full bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-purple-500 font-medium uppercase"
-                      />
-                    </td>
-                    <td className="py-2.5 px-4 w-36 min-w-[135px] shrink-0">
-                      <select
-                        value={item.option_type || 'N/A'}
-                        onChange={(e) => handleTypeChange(idx, e.target.value)}
-                        className={`w-full min-w-[120px] border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none transition-colors ${
-                          item.option_type === 'Exterior'
-                            ? 'bg-blue-500/10 text-blue-300 border-blue-500/30'
-                            : item.option_type === 'Interior'
-                            ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
-                            : item.option_type === 'Safety'
-                            ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
-                            : item.option_type === 'Audio'
-                            ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-                            : item.option_type === 'Technical'
-                            ? 'bg-teal-500/10 text-teal-300 border-teal-500/30'
-                            : 'bg-slate-900 text-slate-400 border-slate-700'
-                        }`}
-                      >
-                        {OPTION_TYPES.map(t => (
-                          <option key={t} value={t} className="bg-slate-900 text-white">{t}</option>
-                        ))}
-                      </select>
-                    </td>
+                items.map((item, idx) => {
+                  const isActive = activeItemIndex === idx;
+
+                  return (
+                    <tr
+                      key={item.id}
+                      onClick={(e) => {
+                        if (e.target.closest('button') || e.target.closest('select') || e.target.closest('input')) {
+                          return;
+                        }
+                        focusDictionaryRow(idx);
+                      }}
+                      className={`transition-colors group cursor-pointer ${
+                        isActive
+                          ? 'bg-purple-500/10 ring-1 ring-inset ring-purple-500/40'
+                          : selectedIds.has(item.id)
+                          ? 'bg-purple-950/40 border-l-2 border-l-purple-500'
+                          : item._isDirty
+                          ? 'bg-purple-950/25'
+                          : 'hover:bg-slate-800/30'
+                      }`}
+                    >
+                      <td className="py-2.5 px-3 text-center shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(item.id)}
+                          onChange={() => toggleSelectItem(item.id)}
+                          className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500 accent-purple-600 cursor-pointer"
+                        />
+                      </td>
+                      <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px] shrink-0">
+                        <div className="flex items-center justify-center gap-1.5">
+                          {isActive && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse shrink-0" />
+                          )}
+                          <span>{idx + 1}</span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 font-bold text-emerald-400 font-mono break-words text-xs">
+                        {item.option_code}
+                      </td>
+                      <td className="py-2.5 px-4 font-mono text-slate-200 w-48 max-w-[220px]">
+                        <div
+                          className="line-clamp-2 break-words text-xs leading-snug text-slate-200 select-text"
+                          title={item.option_value}
+                        >
+                          {item.option_value}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 min-w-[320px]">
+                        <input
+                          ref={(el) => {
+                            inputRefs.current[idx] = el;
+                          }}
+                          type="text"
+                          value={item.customer_description || ''}
+                          onFocus={() => setActiveItemIndex(idx)}
+                          onKeyDown={(e) => handleDictionaryInputKeyDown(e, idx)}
+                          onChange={(e) => handleDescriptionChange(idx, e.target.value.toUpperCase())}
+                          className={`w-full bg-slate-900 border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none font-medium uppercase transition-all ${
+                            isActive
+                              ? 'border-purple-500 ring-1 ring-purple-500/40 bg-slate-900/90'
+                              : 'border-slate-700/80 focus:border-purple-500'
+                          }`}
+                        />
+                      </td>
+                      <td className="py-2.5 px-4 w-36 min-w-[135px] shrink-0">
+                        <select
+                          value={item.option_type || 'N/A'}
+                          onFocus={() => setActiveItemIndex(idx)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              focusDictionaryRow(idx + 1);
+                            }
+                          }}
+                          onChange={(e) => handleTypeChange(idx, e.target.value)}
+                          className={`w-full min-w-[120px] border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none transition-colors ${
+                            item.option_type === 'Exterior'
+                              ? 'bg-blue-500/10 text-blue-300 border-blue-500/30'
+                              : item.option_type === 'Interior'
+                              ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
+                              : item.option_type === 'Safety'
+                              ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                              : item.option_type === 'Audio'
+                              ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                              : item.option_type === 'Technical'
+                              ? 'bg-teal-500/10 text-teal-300 border-teal-500/30'
+                              : 'bg-slate-900 text-slate-400 border-slate-700'
+                          }`}
+                        >
+                          {OPTION_TYPES.map(t => (
+                            <option key={t} value={t} className="bg-slate-900 text-white">{t}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-2.5 px-3 text-center shrink-0">
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-bold px-2 py-1 rounded-lg transition-colors border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={Boolean(item.is_highlighted)}
+                            onChange={(e) => handleHighlightChange(idx, e.target.checked)}
+                            className="w-4 h-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                          />
+                        </label>
+                      </td>
                     <td className="py-2.5 px-3 text-center shrink-0">
                       <div className="flex items-center justify-center gap-1.5">
                         {item._isDirty && (
@@ -663,8 +760,9 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                       </div>
                     </td>
                   </tr>
-                ))
-              )}
+                );
+              })
+            )}
             </tbody>
           </table>
         </div>
@@ -755,6 +853,21 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                 </select>
               </div>
 
+              <div className="pt-1">
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-bold text-slate-700 dark:text-slate-300 p-2.5 rounded-xl border border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-colors w-full">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(newRule.is_highlighted)}
+                    onChange={(e) => setNewRule(prev => ({ ...prev, is_highlighted: e.target.checked ? 1 : 0 }))}
+                    className="w-4 h-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                  />
+                  <div className="flex flex-col">
+                    <span className="text-emerald-800 dark:text-emerald-300 font-bold">Highlight</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">Showcase this key option with highlighting in PDF spec sheets</span>
+                  </div>
+                </label>
+              </div>
+
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
                 <button
                   type="button"
@@ -781,27 +894,27 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
       {/* Bulk Delete Selected Modal */}
       {showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
-          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-500/30 space-y-4 animate-in zoom-in-95">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center shrink-0">
-                <Trash2 size={20} className="text-rose-400" />
+          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/30 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center shrink-0">
+                <Trash2 size={20} className="text-rose-600 dark:text-rose-400" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">Delete Selected Rules</h3>
-                <p className="text-xs text-slate-400">Multi-item permanent deletion</p>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Delete Selected Rules</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Multi-item permanent deletion</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Are you sure you want to permanently delete <strong className="text-rose-400 font-bold">{selectedIds.size}</strong> selected dictionary rule{selectedIds.size > 1 ? 's' : ''}? This action cannot be undone.
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete <strong className="text-rose-600 dark:text-rose-400 font-bold">{selectedIds.size}</strong> selected dictionary rule{selectedIds.size > 1 ? 's' : ''}? This action cannot be undone.
             </p>
 
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setShowBulkDeleteModal(false)}
                 disabled={bulkDeleting}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+                className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-300 dark:border-slate-700 transition-colors"
               >
                 Cancel
               </button>
@@ -809,10 +922,11 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                 type="button"
                 onClick={handleBulkDelete}
                 disabled={bulkDeleting}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 !text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                style={{ color: '#ffffff' }}
               >
-                <Trash2 size={13} className={bulkDeleting ? 'animate-spin' : ''} />
-                <span>{bulkDeleting ? 'Deleting...' : `Delete ${selectedIds.size} Rules`}</span>
+                <Trash2 size={13} className={bulkDeleting ? 'animate-spin' : ''} style={{ color: '#ffffff' }} />
+                <span style={{ color: '#ffffff' }}>{bulkDeleting ? 'Deleting...' : `Delete ${selectedIds.size} Rules`}</span>
               </button>
             </div>
           </div>
@@ -823,30 +937,30 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
       {/* Delete All Modal */}
       {showDeleteAllModal && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
-          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-500/50 space-y-4 animate-in zoom-in-95">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/40 flex items-center justify-center shrink-0">
-                <AlertCircle size={20} className="text-rose-400" />
+          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/50 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/40 flex items-center justify-center shrink-0">
+                <AlertCircle size={20} className="text-rose-600 dark:text-rose-400" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">Delete All Dictionary Rules</h3>
-                <p className="text-xs text-rose-400 font-semibold">Danger: Irreversible Action</p>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Delete All Dictionary Rules</h3>
+                <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">Danger: Irreversible Action</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Are you sure you want to delete <strong className="text-rose-400 font-bold">ALL {stats.total || items.length}</strong> rules in the Specification Dictionary?
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to delete <strong className="text-rose-600 dark:text-rose-400 font-bold">ALL {stats.total || items.length}</strong> rules in the Specification Dictionary?
             </p>
-            <p className="text-[11px] text-slate-400 bg-rose-950/30 border border-rose-900/40 rounded-xl p-3">
+            <div className="text-xs text-rose-900 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl p-3.5 leading-relaxed font-medium">
               This will completely wipe all universal mappings from the dictionary database. Existing vehicle specifications already saved on vehicle models will remain intact.
-            </p>
+            </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setShowDeleteAllModal(false)}
                 disabled={deletingAll}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+                className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-300 dark:border-slate-700 transition-colors"
               >
                 Cancel
               </button>
@@ -854,10 +968,11 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                 type="button"
                 onClick={handleDeleteAll}
                 disabled={deletingAll}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-900/40 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 !text-white text-xs font-bold transition-all shadow-md shadow-rose-900/40 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                style={{ color: '#ffffff' }}
               >
-                <Trash2 size={13} className={deletingAll ? 'animate-spin' : ''} />
-                <span>{deletingAll ? 'Clearing All...' : 'Confirm Delete All'}</span>
+                <Trash2 size={13} className={deletingAll ? 'animate-spin' : ''} style={{ color: '#ffffff' }} />
+                <span style={{ color: '#ffffff' }}>{deletingAll ? 'Clearing All...' : 'Confirm Delete All'}</span>
               </button>
             </div>
           </div>

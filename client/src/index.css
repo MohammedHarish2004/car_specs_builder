@@ -130,3 +130,544 @@
   animation: floatBubble 2.5s ease-in-out infinite;
   animation-delay: 1.4s;
 }
+
+/* ==========================================================================
+   White / Light Mode Enterprise Theme (Suitable, High-Contrast, Harmonious)
+   ========================================================================== */
+html.light,
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+html.light body {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+/* Neutralize all dark slate backgrounds in light mode */
+html.light .bg-slate-950,
+html.light [class*="bg-slate-950"] {
+  background-color: #f8fafc !important;
+}
+
+html.light .bg-slate-900,
+html.light [class*="bg-slate-900"] {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-slate-800,
+html.light [class*="bg-slate-800"] {
+  background-color: #f1f5f9 !important;
+}
+
+/* Neutralize dark gradients on light mode cards and headers */
+html.light [class*="from-slate-900"],
+html.light [class*="from-slate-950"] {
+  background-image: none !important;
+  background-color: #ffffff !important;
+}
+
+/* Panels and Cards */
+html.light .glass-panel {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 6px -1px rgba(15, 23, 42, 0.03) !important;
+}
+
+html.light .glass-card {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+}
+
+html.light .glass-card-hover:hover {
+  background: #ffffff !important;
+  border-color: #10b981 !important;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Borders & Dividers */
+html.light [class*="border-slate-800"],
+html.light [class*="border-slate-700"] {
+  border-color: #e2e8f0 !important;
+}
+
+html.light [class*="divide-slate-800"],
+html.light [class*="divide-slate-700"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+/* High-Contrast Crisp Typography */
+html.light .text-white,
+html.light .text-slate-100 {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-200 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-300 {
+  color: #334155 !important;
+}
+
+html.light .text-slate-400 {
+  color: #64748b !important;
+}
+
+html.light .text-slate-500 {
+  color: #64748b !important;
+}
+
+html.light .text-slate-600 {
+  color: #475569 !important;
+}
+
+html.light .text-slate-700 {
+  color: #334155 !important;
+}
+
+html.light .text-slate-800 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-900 {
+  color: #0f172a !important;
+}
+
+/* Accent text colors enhanced for light backgrounds */
+html.light .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.light .text-teal-400 {
+  color: #0f766e !important;
+}
+
+html.light .text-amber-400,
+html.light .text-amber-300 {
+  color: #b45309 !important;
+}
+
+html.light .text-purple-400 {
+  color: #7e22ce !important;
+}
+
+html.light .text-rose-400 {
+  color: #be123c !important;
+}
+
+html.light .text-blue-400 {
+  color: #1d4ed8 !important;
+}
+
+/* SOLID PRIMARY BUTTONS: Keep solid vibrant background colors and crisp WHITE text */
+html.light button.bg-emerald-600,
+html.light button.bg-emerald-500,
+html.light a.bg-emerald-600,
+html.light button[class*="from-emerald-"],
+html.light a[class*="from-emerald-"],
+html.light button.bg-amber-600,
+html.light button.bg-amber-500,
+html.light a.bg-amber-600,
+html.light button[class*="from-amber-"],
+html.light a[class*="from-amber-"],
+html.light button[class*="to-orange-"],
+html.light button[class*="from-orange-"],
+html.light button.bg-orange-600,
+html.light button.bg-orange-500,
+html.light button.bg-purple-600,
+html.light button.bg-purple-500,
+html.light a.bg-purple-600,
+html.light button[class*="from-purple-"],
+html.light button.bg-rose-600,
+html.light button.bg-rose-500,
+html.light button.bg-red-600,
+html.light a.bg-rose-600,
+html.light button[class*="from-rose-"],
+html.light button.bg-blue-600,
+html.light button.bg-blue-500,
+html.light a.bg-blue-600,
+html.light button[class*="from-blue-"],
+html.light button[class*="to-indigo-"],
+html.light button.bg-teal-600,
+html.light button.bg-teal-500,
+html.light button[class*="from-teal-"] {
+  color: #ffffff !important;
+}
+
+html.light button.bg-emerald-600 *,
+html.light button.bg-emerald-500 *,
+html.light a.bg-emerald-600 *,
+html.light button[class*="from-emerald-"] *,
+html.light a[class*="from-emerald-"] *,
+html.light button.bg-amber-600 *,
+html.light button.bg-amber-500 *,
+html.light a.bg-amber-600 *,
+html.light button[class*="from-amber-"] *,
+html.light a[class*="from-amber-"] *,
+html.light button[class*="to-orange-"] *,
+html.light button[class*="from-orange-"] *,
+html.light button.bg-orange-600 *,
+html.light button.bg-orange-500 *,
+html.light button.bg-purple-600 *,
+html.light button.bg-purple-500 *,
+html.light a.bg-purple-600 *,
+html.light button[class*="from-purple-"] *,
+html.light button.bg-rose-600 *,
+html.light button.bg-rose-500 *,
+html.light button.bg-red-600 *,
+html.light a.bg-rose-600 *,
+html.light button[class*="from-rose-"] *,
+html.light button.bg-blue-600 *,
+html.light button.bg-blue-500 *,
+html.light a.bg-blue-600 *,
+html.light button[class*="from-blue-"] *,
+html.light button[class*="to-indigo-"] *,
+html.light button.bg-teal-600 *,
+html.light button.bg-teal-500 *,
+html.light button[class*="from-teal-"] * {
+  color: #ffffff !important;
+}
+
+/* SECONDARY BUTTONS (White / Light slate with crisp dark text) */
+html.light button.bg-white,
+html.light a.bg-white,
+html.light button.bg-slate-800,
+html.light a.bg-slate-800,
+html.light button.bg-slate-900,
+html.light a.bg-slate-900 {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light button.bg-white:hover,
+html.light a.bg-white:hover,
+html.light button.bg-slate-800:hover,
+html.light a.bg-slate-800:hover,
+html.light button.bg-slate-900:hover,
+html.light a.bg-slate-900:hover {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Preserve colored icons inside secondary buttons */
+html.light button.bg-white svg.text-emerald-400,
+html.light button.bg-white svg.text-emerald-600,
+html.light a.bg-white svg.text-emerald-400,
+html.light a.bg-white svg.text-emerald-600,
+html.light button.bg-slate-800 svg.text-emerald-400,
+html.light a.bg-slate-800 svg.text-emerald-400 {
+  color: #059669 !important;
+}
+
+/* Tinted pill badges for light mode */
+html.light .bg-emerald-500\/10,
+html.light .bg-emerald-500\/15,
+html.light .bg-emerald-500\/20,
+html.light .bg-emerald-50 {
+  background-color: #ecfdf5 !important;
+  color: #047857 !important;
+  border-color: #a7f3d0 !important;
+}
+
+html.light .bg-amber-500\/10,
+html.light .bg-amber-500\/15,
+html.light .bg-amber-500\/20 {
+  background-color: #fffbeb !important;
+  color: #b45309 !important;
+  border-color: #fde68a !important;
+}
+
+html.light .bg-purple-500\/10,
+html.light .bg-purple-500\/15,
+html.light .bg-purple-500\/20 {
+  background-color: #faf5ff !important;
+  color: #7e22ce !important;
+  border-color: #e9d5ff !important;
+}
+
+html.light .bg-rose-500\/10,
+html.light .bg-rose-500\/15,
+html.light .bg-rose-500\/20 {
+  background-color: #fff1f2 !important;
+  color: #be123c !important;
+  border-color: #fecdd3 !important;
+}
+
+html.light .bg-blue-500\/10,
+html.light .bg-blue-500\/15,
+html.light .bg-blue-500\/20 {
+  background-color: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border-color: #bfdbfe !important;
+}
+
+html.light .bg-teal-500\/10,
+html.light .bg-teal-500\/15,
+html.light .bg-teal-500\/20 {
+  background-color: #f0fdfa !important;
+  color: #0f766e !important;
+  border-color: #99f6e4 !important;
+}
+
+/* Light mode form controls */
+html.light input[type="text"],
+html.light input[type="number"],
+html.light textarea,
+html.light select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light input:focus,
+html.light textarea:focus,
+html.light select:focus {
+  border-color: #10b981 !important;
+}
+
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Table styling in light mode: PURE WHITE TABLES (No grey backgrounds) */
+html.light table,
+html.light [class*="overflow-x-auto"] table {
+  background-color: #ffffff !important;
+}
+
+html.light [class*="overflow-x-auto"],
+html.light .overflow-x-auto {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light thead,
+html.light thead tr {
+  background-color: #ffffff !important;
+  border-bottom: 2px solid #e2e8f0 !important;
+}
+
+html.light thead th {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  font-weight: 800 !important;
+  border-bottom: 2px solid #e2e8f0 !important;
+}
+
+html.light thead th span,
+html.light thead th div {
+  color: #0f172a !important;
+}
+
+/* Deep readable table header accents */
+html.light thead th .text-emerald-400,
+html.light thead th span.text-emerald-400 {
+  color: #047857 !important;
+  font-weight: 800 !important;
+}
+
+html.light thead th .text-teal-300,
+html.light thead th .text-teal-400 {
+  color: #0f766e !important;
+  font-weight: 800 !important;
+}
+
+html.light thead th .text-amber-300,
+html.light thead th span.text-amber-300 {
+  color: #b45309 !important;
+  font-weight: 800 !important;
+}
+
+html.light tbody,
+html.light tbody tr {
+  background-color: #ffffff !important;
+}
+
+html.light tbody tr td {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #f1f5f9 !important;
+}
+
+html.light tbody tr:hover td {
+  background-color: #f8fafc !important;
+}
+
+/* Table cells specific text colors in light mode */
+html.light tbody tr td .text-white,
+html.light tbody tr td .text-slate-100,
+html.light tbody tr td .text-slate-200,
+html.light tbody tr td .text-slate-300 {
+  color: #0f172a !important;
+}
+
+html.light tbody tr td .text-slate-400,
+html.light tbody tr td .text-slate-500 {
+  color: #475569 !important;
+}
+
+html.light tbody tr td .text-emerald-400 {
+  color: #047857 !important;
+  font-weight: 700 !important;
+}
+
+html.light tbody tr td .text-teal-400 {
+  color: #0f766e !important;
+  font-weight: 700 !important;
+}
+
+html.light tbody tr td .text-amber-300,
+html.light tbody tr td .text-amber-400 {
+  color: #b45309 !important;
+  font-weight: 700 !important;
+}
+
+/* Table Row Inputs and Selects in Light Mode */
+html.light tbody tr input[type="text"],
+html.light tbody tr select {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Sidebar Brand Logo and Header Text */
+html.light aside,
+html.light header {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light .brand-title-text,
+html.light aside h1,
+html.light aside h1 span,
+html.light aside h1 .text-slate-900 {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+/* Top Navbar Title */
+html.light .navbar-page-title,
+html.light header h2,
+header h2 {
+  color: #0f172a !important;
+  font-weight: 800 !important;
+}
+
+html.dark .navbar-page-title,
+html.dark header h2 {
+  color: #ffffff !important;
+}
+
+/* Header Navbar Buttons in light mode */
+html.light header button:not([class*="from-emerald-600"]) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light header button:not([class*="from-emerald-600"]) span {
+  color: #0f172a !important;
+  font-weight: 600 !important;
+}
+
+html.light header button:not([class*="from-emerald-600"]):hover {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+html.light header button:not([class*="from-emerald-600"]):hover span {
+  color: #0f172a !important;
+}
+
+/* PREVENT HOVER FROM TURNING TEXT WHITE (Fixes "while hovering its hidding") */
+html.light .hover\:text-white:hover,
+html.light [class*="hover:text-white"]:hover,
+html.light .dark\:hover\:text-white:hover,
+html.light [class*="dark:hover:text-white"]:hover,
+html.light .group:hover .group-hover\:text-white,
+html.light [class*="group-hover:text-white"],
+html.light .hover\:text-slate-200:hover,
+html.light .hover\:text-slate-100:hover {
+  color: #0f172a !important;
+}
+
+/* Keep solid colored button hovers white */
+html.light button.bg-emerald-600:hover,
+html.light button.bg-emerald-600:hover *,
+html.light button[class*="from-emerald-"]:hover,
+html.light button[class*="from-emerald-"]:hover *,
+html.light button.bg-amber-600:hover,
+html.light button.bg-amber-600:hover *,
+html.light button.bg-amber-500:hover,
+html.light button.bg-amber-500:hover *,
+html.light button[class*="from-amber-"]:hover,
+html.light button[class*="from-amber-"]:hover *,
+html.light button[class*="to-orange-"]:hover,
+html.light button[class*="to-orange-"]:hover *,
+html.light button[class*="from-orange-"]:hover,
+html.light button[class*="from-orange-"]:hover *,
+html.light button.bg-orange-600:hover,
+html.light button.bg-orange-600:hover *,
+html.light button.bg-purple-600:hover,
+html.light button.bg-purple-600:hover *,
+html.light button.bg-rose-600:hover,
+html.light button.bg-rose-600:hover *,
+html.light button.bg-blue-600:hover,
+html.light button.bg-blue-600:hover *,
+html.light button[class*="from-blue-"]:hover,
+html.light button[class*="from-blue-"]:hover * {
+  color: #ffffff !important;
+}
+
+/* Filter Pill Controls in light mode */
+html.light div.flex.rounded-lg.bg-slate-950,
+html.light div[class*="bg-slate-950"].flex.rounded-lg {
+  background-color: #f1f5f9 !important;
+  border-color: #e2e8f0 !important;
+}
+
+html.light div.flex.rounded-lg.bg-slate-950 button,
+html.light div[class*="bg-slate-950"].flex.rounded-lg button {
+  color: #334155 !important;
+}
+
+html.light div.flex.rounded-lg.bg-slate-950 button:hover,
+html.light div[class*="bg-slate-950"].flex.rounded-lg button:hover {
+  color: #0f172a !important;
+  background-color: #e2e8f0 !important;
+}
+
+html.light div.flex.rounded-lg.bg-slate-950 button.bg-purple-600,
+html.light div.flex.rounded-lg.bg-slate-950 button.bg-emerald-600 {
+  color: #ffffff !important;
+}
+
+html.light main {
+  background-color: #f8fafc !important;
+}
+
+/* Dropzone in light mode */
+html.light .border-dashed {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+
+html.light .border-dashed:hover {
+  background-color: #f0fdf4 !important;
+  border-color: #10b981 !important;
+}
+
+/* Scrollbars in light mode */
+html.light ::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}

@@ -93,6 +93,12 @@ export const api = {
       body: JSON.stringify(data),
     });
   },
+  updateSpecificationItem: (id, data) => {
+    return apiRequest(`/specifications/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
   deleteSpecification: (id) => apiRequest(`/specifications/${id}`, {
     method: 'DELETE',
   }),

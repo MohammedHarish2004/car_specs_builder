@@ -15,7 +15,8 @@ import {
   BookOpen,
   ArrowRight,
   FileText,
-  Trash2
+  Trash2,
+  RefreshCw
 } from 'lucide-react';
 import { api } from '../api/client';
 import SearchableSelect from '../components/SearchableSelect';
@@ -45,7 +46,8 @@ export default function ModelSpecMaster({
   const [originalSpecs, setOriginalSpecs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [syncDictionary, setSyncDictionary] = useState(true);
+  const [autoSaveStatus, setAutoSaveStatus] = useState('saved'); // 'saved', 'saving', 'error'
+  const debounceTimerRef = useRef({});
 
   // Delete & Multi-select State
   const [selectedSpecIds, setSelectedSpecIds] = useState(new Set());
@@ -273,38 +275,112 @@ export default function ModelSpecMaster({
     }
   };
 
-  // Inline edit handlers
+  // Dedicated Auto-Save helper: saves spec and automatically syncs to universal dictionary
+  const autoSaveSpec = async (specId, updatePayload) => {
+    if (!specId) return;
+    try {
+      setAutoSaveStatus('saving');
+      const res = await api.updateSpecificationItem(specId, {
+        ...updatePayload,
+        syncDictionary: true,
+      });
+      if (res.success) {
+        setAutoSaveStatus('saved');
+        setSpecifications(prev => prev.map(s => s.id === specId ? { ...s, ...updatePayload, _isDirty: false } : s));
+        setOriginalSpecs(prev => prev.map(s => s.id === specId ? { ...s, ...updatePayload, _isDirty: false } : s));
+      }
+    } catch (err) {
+      console.error('Auto-save failed:', err);
+      setAutoSaveStatus('error');
+    }
+  };
+
+  // Inline edit handlers with instant auto-save and dictionary sync
   const handleDescriptionChange = (index, value) => {
     const upperValue = String(value || '').toUpperCase();
-    setSpecifications(prev => {
-      const copy = [...prev];
-      copy[index].customer_description = upperValue;
-      copy[index]._isDirty = true;
-      return copy;
+    const copy = [...specifications];
+    const spec = copy[index];
+    if (!spec) return;
+
+    copy[index] = { ...spec, customer_description: upperValue, _isDirty: true };
+    setSpecifications(copy);
+
+    // Debounced auto-save for smooth typing
+    if (debounceTimerRef.current[spec.id]) {
+      clearTimeout(debounceTimerRef.current[spec.id]);
+    }
+    setAutoSaveStatus('saving');
+    debounceTimerRef.current[spec.id] = setTimeout(() => {
+      autoSaveSpec(spec.id, {
+        customer_description: upperValue,
+        option_type: spec.option_type,
+        is_highlighted: spec.is_highlighted ? 1 : 0,
+      });
+    }, 500);
+  };
+
+  const handleDescriptionBlur = (index) => {
+    const spec = specifications[index];
+    if (!spec) return;
+    if (debounceTimerRef.current[spec.id]) {
+      clearTimeout(debounceTimerRef.current[spec.id]);
+    }
+    autoSaveSpec(spec.id, {
+      customer_description: spec.customer_description,
+      option_type: spec.option_type,
+      is_highlighted: spec.is_highlighted ? 1 : 0,
     });
   };
 
   const handleTypeChange = (index, value) => {
-    setSpecifications(prev => {
-      const copy = [...prev];
-      copy[index].option_type = value;
-      copy[index]._isDirty = true;
-      return copy;
+    const copy = [...specifications];
+    const spec = copy[index];
+    if (!spec) return;
+
+    copy[index] = { ...spec, option_type: value, _isDirty: false };
+    setSpecifications(copy);
+
+    autoSaveSpec(spec.id, {
+      customer_description: spec.customer_description,
+      option_type: value,
+      is_highlighted: spec.is_highlighted ? 1 : 0,
     });
   };
 
-  // Auto-generate / reset description to concatenated format
+  const handleHighlightChange = (index, isChecked) => {
+    const copy = [...specifications];
+    const spec = copy[index];
+    if (!spec) return;
+
+    const newHighlight = isChecked ? 1 : 0;
+    copy[index] = { ...spec, is_highlighted: newHighlight, _isDirty: false };
+    setSpecifications(copy);
+
+    autoSaveSpec(spec.id, {
+      customer_description: spec.customer_description,
+      option_type: spec.option_type,
+      is_highlighted: newHighlight,
+    });
+  };
+
+  // Auto-generate / reset description to concatenated format with auto-save
   const handleAutoConcatDescription = (index) => {
-    setSpecifications(prev => {
-      const copy = [...prev];
-      const opt = copy[index];
-      copy[index].customer_description = `${opt.option_code} - ${opt.option_value}`.toUpperCase();
-      copy[index]._isDirty = true;
-      return copy;
+    const copy = [...specifications];
+    const spec = copy[index];
+    if (!spec) return;
+
+    const newDesc = `${spec.option_code} - ${spec.option_value}`.toUpperCase();
+    copy[index] = { ...spec, customer_description: newDesc, _isDirty: false };
+    setSpecifications(copy);
+
+    autoSaveSpec(spec.id, {
+      customer_description: newDesc,
+      option_type: spec.option_type,
+      is_highlighted: spec.is_highlighted ? 1 : 0,
     });
   };
 
-  // Save all specifications
+  // Save all specifications (Batch Manual Save fallback)
   const handleSave = async () => {
     if (!vehicle) return;
     try {
@@ -312,19 +388,18 @@ export default function ModelSpecMaster({
       const res = await api.saveSpecifications({
         vehicleId: vehicle.id,
         specifications,
-        syncDictionary,
+        syncDictionary: true,
       });
 
       if (res.success) {
         setOriginalSpecs(specifications.map(s => ({ ...s, _isDirty: false })));
         setSpecifications(specifications.map(s => ({ ...s, _isDirty: false })));
+        setAutoSaveStatus('saved');
         if (showToast) {
           showToast({
             type: 'success',
             title: 'Specifications Saved',
-            message: syncDictionary
-              ? 'Vehicle specifications saved and synced to Reusable Dictionary.'
-              : 'Vehicle specifications saved successfully.',
+            message: 'Vehicle specifications saved and auto-synced to Reusable Dictionary.',
           });
         }
       }
@@ -413,7 +488,7 @@ export default function ModelSpecMaster({
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [hasUnsavedChanges, saving, vehicle, specifications, syncDictionary]);
+  }, [hasUnsavedChanges, saving, vehicle, specifications]);
 
   // Adjust activeSpecIndex if filteredSpecs shrinks
   useEffect(() => {
@@ -604,19 +679,6 @@ export default function ModelSpecMaster({
                 </div>
               )}
 
-              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={syncDictionary}
-                  onChange={(e) => setSyncDictionary(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-700 text-emerald-600 focus:ring-emerald-500 bg-slate-900"
-                />
-                <span className="flex items-center gap-1">
-                  <BookOpen size={13} className="text-purple-400" />
-                  Save to Reusable Dictionary
-                </span>
-              </label>
-
               {hasUnsavedChanges && (
                 <button
                   onClick={handleRevertAll}
@@ -627,18 +689,28 @@ export default function ModelSpecMaster({
                 </button>
               )}
 
-              <button
-                onClick={handleSave}
-                disabled={saving || !hasUnsavedChanges}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-2 shadow-md ${
-                  hasUnsavedChanges
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-900/30'
-                    : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'
+              <div
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shadow-sm ${
+                  autoSaveStatus === 'saving' || saving
+                    ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/30'
+                    : autoSaveStatus === 'error'
+                    ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/30'
+                    : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
                 }`}
+                title="All edits automatically save and immediately update the Reusable Dictionary and PDF output"
               >
-                <Save size={14} className={saving ? 'animate-spin' : ''} />
-                <span>{saving ? 'Saving...' : hasUnsavedChanges ? 'Save Changes' : 'Saved'}</span>
-              </button>
+                {autoSaveStatus === 'saving' || saving ? (
+                  <>
+                    <RefreshCw size={13} className="animate-spin text-amber-600 dark:text-amber-400" />
+                    <span>Auto-saving & Syncing...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
+                    <span>Saved & Synced to Dictionary</span>
+                  </>
+                )}
+              </div>
 
             </div>
           </div>
@@ -678,13 +750,14 @@ export default function ModelSpecMaster({
                   <th className="py-3 px-4 w-48 min-w-[160px] max-w-[220px] text-slate-200">Option Value</th>
                   <th className="py-3 px-4 min-w-[300px] text-teal-300">Specification Details (Customer Description)</th>
                   <th className="py-3 px-4 w-36 min-w-[135px] text-center whitespace-nowrap">Option Type</th>
+                  <th className="py-3 px-3 w-28 text-center whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-bold">Highlight</th>
                   <th className="py-3 px-3 w-16 text-center shrink-0">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
                 {filteredSpecs.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="py-8 text-center text-slate-400">
+                    <td colSpan="8" className="py-8 text-center text-slate-400">
                       No options match your search criteria.
                     </td>
                   </tr>
@@ -749,6 +822,7 @@ export default function ModelSpecMaster({
                               type="text"
                               value={spec.customer_description || ''}
                               onFocus={() => setActiveSpecIndex(idx)}
+                              onBlur={() => handleDescriptionBlur(realIndex)}
                               onKeyDown={(e) => handleSpecInputKeyDown(e, idx)}
                               onChange={(e) => handleDescriptionChange(realIndex, e.target.value.toUpperCase())}
                               className={`w-full min-w-[240px] bg-slate-900 border rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none font-medium shadow-inner uppercase transition-all ${
@@ -799,6 +873,19 @@ export default function ModelSpecMaster({
                           </select>
                         </td>
                         <td className="py-2.5 px-3 text-center shrink-0">
+                          <label
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-bold px-2 py-1 rounded-lg transition-colors border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(spec.is_highlighted)}
+                              onChange={(e) => handleHighlightChange(realIndex, e.target.checked)}
+                              className="rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer w-4 h-4"
+                            />
+                          </label>
+                        </td>
+                        <td className="py-2.5 px-3 text-center shrink-0">
                           <button
                             type="button"
                             onClick={() => setDeletingSpec(spec)}
@@ -833,30 +920,30 @@ export default function ModelSpecMaster({
       {/* Single Option Delete Confirmation Modal */}
       {deletingSpec && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
-          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-500/30 space-y-4 animate-in zoom-in-95">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center shrink-0">
-                <Trash2 size={20} className="text-rose-400" />
+          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/30 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center shrink-0">
+                <Trash2 size={20} className="text-rose-600 dark:text-rose-400" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">Delete Option from Vehicle</h3>
-                <p className="text-xs text-slate-400">Remove from {vehicle?.car_name || vehicle?.katashiki}</p>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Delete Option from Vehicle</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Remove from {vehicle?.car_name || vehicle?.katashiki}</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Are you sure you want to remove <strong className="text-emerald-400 font-mono font-bold">{deletingSpec.option_code}</strong> ({deletingSpec.option_value}) from this vehicle specification?
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to remove <strong className="text-emerald-700 dark:text-emerald-400 font-mono font-bold">{deletingSpec.option_code}</strong> ({deletingSpec.option_value}) from this vehicle specification?
             </p>
-            <p className="text-[11px] text-slate-400 bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div className="text-xs text-rose-900 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl p-3 leading-relaxed font-medium">
               This option will no longer appear on PDF spec sheets or in this vehicle's specification list.
-            </p>
+            </div>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setDeletingSpec(null)}
                 disabled={isDeleting}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+                className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-300 dark:border-slate-700 transition-colors"
               >
                 Cancel
               </button>
@@ -864,10 +951,11 @@ export default function ModelSpecMaster({
                 type="button"
                 onClick={handleConfirmDeleteSingle}
                 disabled={isDeleting}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 !text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                style={{ color: '#ffffff' }}
               >
-                <Trash2 size={13} className={isDeleting ? 'animate-spin' : ''} />
-                <span>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
+                <Trash2 size={13} className={isDeleting ? 'animate-spin' : ''} style={{ color: '#ffffff' }} />
+                <span style={{ color: '#ffffff' }}>{isDeleting ? 'Deleting...' : 'Confirm Delete'}</span>
               </button>
             </div>
           </div>
@@ -878,27 +966,27 @@ export default function ModelSpecMaster({
       {/* Bulk Delete Options Confirmation Modal */}
       {showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
-          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-500/30 space-y-4 animate-in zoom-in-95">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-center shrink-0">
-                <Trash2 size={20} className="text-rose-400" />
+          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/30 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center shrink-0">
+                <Trash2 size={20} className="text-rose-600 dark:text-rose-400" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">Delete Selected Options</h3>
-                <p className="text-xs text-slate-400">Remove {selectedSpecIds.size} options from this vehicle</p>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Delete Selected Options</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Remove {selectedSpecIds.size} options from this vehicle</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Are you sure you want to permanently remove <strong className="text-rose-400 font-bold">{selectedSpecIds.size}</strong> selected option{selectedSpecIds.size > 1 ? 's' : ''} from <strong className="text-white">{vehicle?.car_name || vehicle?.katashiki}</strong>?
+            <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+              Are you sure you want to permanently remove <strong className="text-rose-600 dark:text-rose-400 font-bold">{selectedSpecIds.size}</strong> selected option{selectedSpecIds.size > 1 ? 's' : ''} from <strong className="text-slate-900 dark:text-white">{vehicle?.car_name || vehicle?.katashiki}</strong>?
             </p>
 
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-800">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setShowBulkDeleteModal(false)}
                 disabled={isDeleting}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors"
+                className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-300 dark:border-slate-700 transition-colors"
               >
                 Cancel
               </button>
@@ -906,10 +994,11 @@ export default function ModelSpecMaster({
                 type="button"
                 onClick={handleConfirmDeleteBulk}
                 disabled={isDeleting}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 !text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-50"
+                style={{ color: '#ffffff' }}
               >
-                <Trash2 size={13} className={isDeleting ? 'animate-spin' : ''} />
-                <span>{isDeleting ? 'Deleting...' : `Delete ${selectedSpecIds.size} Options`}</span>
+                <Trash2 size={13} className={isDeleting ? 'animate-spin' : ''} style={{ color: '#ffffff' }} />
+                <span style={{ color: '#ffffff' }}>{isDeleting ? 'Deleting...' : `Delete ${selectedSpecIds.size} Options`}</span>
               </button>
             </div>
           </div>

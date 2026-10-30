@@ -72,7 +72,7 @@ router.get('/', (req, res) => {
 router.post('/', (req, res) => {
   try {
     const db = getDatabase();
-    const { option_code, option_value, customer_description, option_type = 'N/A' } = req.body;
+    const { option_code, option_value, customer_description, option_type = 'N/A', is_highlighted = 0 } = req.body;
 
     if (!option_code || !option_value || !customer_description) {
       return res.status(400).json({
@@ -85,18 +85,20 @@ router.post('/', (req, res) => {
     const optVal = String(option_value).trim();
     const custDesc = String(customer_description).trim().toUpperCase();
     const optType = option_type || 'N/A';
+    const highlighted = is_highlighted ? 1 : 0;
 
     const stmt = db.prepare(`
       INSERT INTO specification_dictionary
-        (option_code, option_value, customer_description, option_type, updated_at)
-      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        (option_code, option_value, customer_description, option_type, is_highlighted, updated_at)
+      VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(option_code, option_value) DO UPDATE SET
         customer_description = excluded.customer_description,
         option_type = excluded.option_type,
+        is_highlighted = excluded.is_highlighted,
         updated_at = CURRENT_TIMESTAMP
     `);
 
-    stmt.run(optCode, optVal, custDesc, optType);
+    stmt.run(optCode, optVal, custDesc, optType, highlighted);
 
     const saved = db.prepare(`
       SELECT * FROM specification_dictionary 
@@ -118,7 +120,7 @@ router.put('/:id', (req, res) => {
   try {
     const db = getDatabase();
     const { id } = req.params;
-    const { customer_description, option_type } = req.body;
+    const { customer_description, option_type, is_highlighted } = req.body;
 
     const existing = db.prepare('SELECT * FROM specification_dictionary WHERE id = ?').get(id);
     if (!existing) {
@@ -127,12 +129,13 @@ router.put('/:id', (req, res) => {
 
     const custDesc = customer_description !== undefined ? String(customer_description).trim().toUpperCase() : existing.customer_description.toUpperCase();
     const optType = option_type !== undefined ? option_type : existing.option_type;
+    const highlighted = is_highlighted !== undefined ? (is_highlighted ? 1 : 0) : (existing.is_highlighted || 0);
 
     db.prepare(`
       UPDATE specification_dictionary
-      SET customer_description = ?, option_type = ?, updated_at = CURRENT_TIMESTAMP
+      SET customer_description = ?, option_type = ?, is_highlighted = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-    `).run(custDesc, optType, id);
+    `).run(custDesc, optType, highlighted, id);
 
     const updated = db.prepare('SELECT * FROM specification_dictionary WHERE id = ?').get(id);
 
@@ -225,6 +228,12 @@ router.post('/sync-to-specifications', (req, res) => {
           ),
           option_type = (
             SELECT d.option_type 
+            FROM specification_dictionary d
+            WHERE d.option_code = model_specifications.option_code 
+              AND d.option_value = model_specifications.option_value
+          ),
+          is_highlighted = (
+            SELECT COALESCE(d.is_highlighted, 0)
             FROM specification_dictionary d
             WHERE d.option_code = model_specifications.option_code 
               AND d.option_value = model_specifications.option_value
