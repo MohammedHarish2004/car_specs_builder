@@ -232,12 +232,6 @@ router.post('/sync-to-specifications', (req, res) => {
             WHERE d.option_code = model_specifications.option_code 
               AND d.option_value = model_specifications.option_value
           ),
-          is_highlighted = (
-            SELECT COALESCE(d.is_highlighted, 0)
-            FROM specification_dictionary d
-            WHERE d.option_code = model_specifications.option_code 
-              AND d.option_value = model_specifications.option_value
-          ),
           source = 'dictionary',
           updated_at = CURRENT_TIMESTAMP
         WHERE EXISTS (

@@ -106,6 +106,11 @@ export const api = {
     method: 'DELETE',
     body: JSON.stringify({ ids }),
   }),
+  compareVehiclesSpecs: (vehicleIds) => apiRequest(`/specifications/compare?vehicleIds=${vehicleIds.join(',')}`),
+  saveCompareSpecs: (data) => apiRequest('/specifications/compare/save', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
 
   // Specification Dictionary Engine
   getDictionary: (params = {}) => {

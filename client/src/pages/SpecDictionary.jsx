@@ -49,8 +49,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     option_code: '',
     option_value: '',
     customer_description: '',
-    option_type: 'N/A',
-    is_highlighted: 0
+    option_type: 'N/A'
   });
   const [addingRule, setAddingRule] = useState(false);
 
@@ -250,53 +249,19 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     setItems(copy);
   };
 
-  // Handle inline highlight toggle with instant persistence
-  const handleHighlightChange = async (index, isChecked) => {
-    const copy = [...items];
-    const item = copy[index];
-    const newHighlight = isChecked ? 1 : 0;
-    copy[index].is_highlighted = newHighlight;
-    setItems([...copy]);
-
-    try {
-      await api.updateDictionaryItem(item.id, {
-        customer_description: item.customer_description,
-        option_type: item.option_type,
-        is_highlighted: newHighlight
-      });
-      setOriginalItems(prev => prev.map(o => o.id === item.id ? { ...o, is_highlighted: newHighlight } : o));
-      if (showToast) {
-        showToast({
-          type: 'info',
-          title: newHighlight ? 'Marked as Highlight' : 'Unmarked Highlight',
-          message: `${item.option_code} - ${item.option_value} ${newHighlight ? 'will be highlighted in PDF' : 'unhighlighted'}.`
-        });
-      }
-    } catch (err) {
-      if (showToast) {
-        showToast({
-          type: 'error',
-          title: 'Update Failed',
-          message: err.message
-        });
-      }
-    }
-  };
-
   // Save single item
   const handleSaveItem = async (index) => {
     const item = items[index];
     try {
       const res = await api.updateDictionaryItem(item.id, {
         customer_description: item.customer_description,
-        option_type: item.option_type,
-        is_highlighted: item.is_highlighted ? 1 : 0
+        option_type: item.option_type
       });
       if (res.success) {
         const copy = [...items];
         copy[index]._isDirty = false;
         setItems(copy);
-        setOriginalItems(prev => prev.map(o => o.id === item.id ? { ...o, customer_description: item.customer_description, option_type: item.option_type, is_highlighted: item.is_highlighted } : o));
+        setOriginalItems(prev => prev.map(o => o.id === item.id ? { ...o, customer_description: item.customer_description, option_type: item.option_type } : o));
         if (showToast) {
           showToast({
             type: 'success',
@@ -398,8 +363,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           option_code: '',
           option_value: '',
           customer_description: '',
-          option_type: 'N/A',
-          is_highlighted: 0
+          option_type: 'N/A'
         });
         loadDictionary();
         if (showToast) {
@@ -617,14 +581,13 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                 <th className="py-3 px-4 w-48 min-w-[160px] max-w-[220px] text-slate-200">Option Value</th>
                 <th className="py-3 px-4 min-w-[320px] text-teal-300">Specification Details (Customer)</th>
                 <th className="py-3 px-4 w-36 min-w-[135px] text-center whitespace-nowrap">Option Type</th>
-                <th className="py-3 px-3 w-28 text-center whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-bold">Highlight</th>
                 <th className="py-3 px-3 w-24 text-center shrink-0">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60 text-slate-300">
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400 space-y-2">
+                  <td colSpan="7" className="py-12 text-center text-slate-400 space-y-2">
                     <p className="font-semibold text-slate-300">No dictionary rules found.</p>
                     <p className="text-xs">Add a new rule or fetch and edit options from Model Specification Master.</p>
                   </td>
@@ -725,19 +688,6 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                             <option key={t} value={t} className="bg-slate-900 text-white">{t}</option>
                           ))}
                         </select>
-                      </td>
-                      <td className="py-2.5 px-3 text-center shrink-0">
-                        <label
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-bold px-2 py-1 rounded-lg transition-colors border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={Boolean(item.is_highlighted)}
-                            onChange={(e) => handleHighlightChange(idx, e.target.checked)}
-                            className="w-4 h-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
-                          />
-                        </label>
                       </td>
                     <td className="py-2.5 px-3 text-center shrink-0">
                       <div className="flex items-center justify-center gap-1.5">
@@ -851,21 +801,6 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                     <option key={t} value={t}>{t}</option>
                   ))}
                 </select>
-              </div>
-
-              <div className="pt-1">
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-bold text-slate-700 dark:text-slate-300 p-2.5 rounded-xl border border-emerald-300 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 transition-colors w-full">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(newRule.is_highlighted)}
-                    onChange={(e) => setNewRule(prev => ({ ...prev, is_highlighted: e.target.checked ? 1 : 0 }))}
-                    className="w-4 h-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
-                  />
-                  <div className="flex flex-col">
-                    <span className="text-emerald-800 dark:text-emerald-300 font-bold">Highlight</span>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal">Showcase this key option with highlighting in PDF spec sheets</span>
-                  </div>
-                </label>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">

@@ -3,6 +3,39 @@ import { getDatabase } from '../db/database.js';
 
 const router = Router();
 
+function ensureVehicleSpecsPopulated(db, vehicleId) {
+  const existingCount = db.prepare('SELECT COUNT(*) as count FROM model_specifications WHERE vehicle_model_id = ?').get(vehicleId).count;
+
+  if (existingCount === 0) {
+    const rawTech = db.prepare(`
+      SELECT option_code, option_value FROM technical_data WHERE vehicle_model_id = ? ORDER BY option_code ASC
+    `).all(vehicleId);
+
+    const findDict = db.prepare(`
+      SELECT customer_description, option_type 
+      FROM specification_dictionary 
+      WHERE option_code = ? AND option_value = ?
+    `);
+
+    const insertSpec = db.prepare(`
+      INSERT OR IGNORE INTO model_specifications 
+      (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source)
+      VALUES (?, ?, ?, ?, ?, 0, ?)
+    `);
+
+    db.transaction(() => {
+      rawTech.forEach(t => {
+        const dictMatch = findDict.get(t.option_code, t.option_value);
+        const rawDesc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
+        const desc = String(rawDesc).trim().toUpperCase();
+        const type = dictMatch?.option_type || 'N/A';
+        const src = dictMatch ? 'dictionary' : 'auto-generated';
+        insertSpec.run(vehicleId, t.option_code, t.option_value, desc, type, src);
+      });
+    })();
+  }
+}
+
 // 1. Get cascading filter options for MSM
 router.get('/filters', (req, res) => {
   try {
@@ -77,71 +110,35 @@ router.get('/', (req, res) => {
       });
     }
 
-    // 1. If not in model_specifications yet, populate from technical_data matching dictionary
-    const existingCount = db.prepare('SELECT COUNT(*) as count FROM model_specifications WHERE vehicle_model_id = ?').get(vehicle.id).count;
+    // 1. Ensure specifications are populated from technical_data matching dictionary
+    ensureVehicleSpecsPopulated(db, vehicle.id);
 
-    if (existingCount === 0) {
-      const rawTech = db.prepare(`
-        SELECT option_code, option_value FROM technical_data WHERE vehicle_model_id = ? ORDER BY option_code ASC
-      `).all(vehicle.id);
-
-      const findDict = db.prepare(`
-        SELECT customer_description, option_type, is_highlighted 
-        FROM specification_dictionary 
-        WHERE option_code = ? AND option_value = ?
-      `);
-
-      const insertSpec = db.prepare(`
-        INSERT OR IGNORE INTO model_specifications 
-        (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `);
-
-      db.transaction(() => {
-        rawTech.forEach(t => {
-          const dictMatch = findDict.get(t.option_code, t.option_value);
-          const rawDesc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
-          const desc = String(rawDesc).trim().toUpperCase();
-          const type = dictMatch?.option_type || 'N/A';
-          const highlighted = dictMatch?.is_highlighted || 0;
-          const src = dictMatch ? 'dictionary' : 'auto-generated';
-          insertSpec.run(vehicle.id, t.option_code, t.option_value, desc, type, highlighted, src);
-        });
-      })();
-    } else {
-      // 2. Automatically sync any newly added dictionary rules to this vehicle where source != 'manual'
-      db.prepare(`
-        UPDATE model_specifications
-        SET 
-          customer_description = (
-            SELECT d.customer_description 
-            FROM specification_dictionary d 
-            WHERE d.option_code = model_specifications.option_code 
-              AND d.option_value = model_specifications.option_value
-          ),
-          option_type = (
-            SELECT d.option_type 
-            FROM specification_dictionary d 
-            WHERE d.option_code = model_specifications.option_code 
-              AND d.option_value = model_specifications.option_value
-          ),
-          is_highlighted = (
-            SELECT COALESCE(d.is_highlighted, 0)
-            FROM specification_dictionary d 
-            WHERE d.option_code = model_specifications.option_code 
-              AND d.option_value = model_specifications.option_value
-          ),
-          source = 'dictionary',
-          updated_at = CURRENT_TIMESTAMP
-        WHERE vehicle_model_id = ? 
-          AND source != 'manual'
-          AND EXISTS (
-            SELECT 1 FROM specification_dictionary d
-            WHERE d.option_code = model_specifications.option_code 
-              AND d.option_value = model_specifications.option_value
-          )
-      `).run(vehicle.id);
-    }
+    // 2. Automatically sync any newly added dictionary rules to this vehicle where source != 'manual' (customer_description and option_type only, highlight stays vehicle-specific!)
+    db.prepare(`
+      UPDATE model_specifications
+      SET 
+        customer_description = (
+          SELECT d.customer_description 
+          FROM specification_dictionary d 
+          WHERE d.option_code = model_specifications.option_code 
+            AND d.option_value = model_specifications.option_value
+        ),
+        option_type = (
+          SELECT d.option_type 
+          FROM specification_dictionary d 
+          WHERE d.option_code = model_specifications.option_code 
+            AND d.option_value = model_specifications.option_value
+        ),
+        source = 'dictionary',
+        updated_at = CURRENT_TIMESTAMP
+      WHERE vehicle_model_id = ? 
+        AND source != 'manual'
+        AND EXISTS (
+          SELECT 1 FROM specification_dictionary d
+          WHERE d.option_code = model_specifications.option_code 
+            AND d.option_value = model_specifications.option_value
+        )
+    `).run(vehicle.id);
 
     const specifications = db.prepare(`
       SELECT 
@@ -200,12 +197,11 @@ router.post('/save', (req, res) => {
 
     const upsertDictStmt = db.prepare(`
       INSERT INTO specification_dictionary
-        (option_code, option_value, customer_description, option_type, is_highlighted, updated_at)
-      VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        (option_code, option_value, customer_description, option_type, updated_at)
+      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
       ON CONFLICT(option_code, option_value) DO UPDATE SET
         customer_description = excluded.customer_description,
         option_type = excluded.option_type,
-        is_highlighted = excluded.is_highlighted,
         updated_at = CURRENT_TIMESTAMP
     `);
 
@@ -214,7 +210,6 @@ router.post('/save', (req, res) => {
       SET 
         customer_description = ?,
         option_type = ?,
-        is_highlighted = ?,
         source = 'dictionary',
         updated_at = CURRENT_TIMESTAMP
       WHERE option_code = ? 
@@ -233,24 +228,22 @@ router.post('/save', (req, res) => {
 
         if (!optionCode || !optionValue) continue;
 
-        // 1. Update this vehicle's specification (marked as manual)
+        // 1. Update this vehicle's specification (marked as manual, with its own highlight)
         updateSpecStmt.run(vehicleId, optionCode, optionValue, customerDesc, optionType, highlighted);
 
-        // 2. Sync to reusable dictionary by (option_code + option_value)
+        // 2. Sync to reusable dictionary by (option_code + option_value) without touching highlights
         if (syncDictionary) {
           upsertDictStmt.run(
             optionCode,
             optionValue,
             customerDesc,
-            optionType,
-            highlighted
+            optionType
           );
 
-          // 3. Immediately propagate to all other vehicles sharing this option
+          // 3. Immediately propagate description & type to all other vehicles sharing this option
           propagateOtherVehiclesStmt.run(
             customerDesc,
             optionType,
-            highlighted,
             optionCode,
             optionValue,
             vehicleId
@@ -294,25 +287,24 @@ router.put('/:id', (req, res) => {
         WHERE id = ?
       `).run(desc, type, highlighted, id);
 
-      // 2. Sync to reusable specification_dictionary by option_code + option_value
+      // 2. Sync to reusable specification_dictionary by option_code + option_value (without touching highlights)
       if (syncDictionary) {
         db.prepare(`
           INSERT INTO specification_dictionary
-            (option_code, option_value, customer_description, option_type, is_highlighted, updated_at)
-          VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            (option_code, option_value, customer_description, option_type, updated_at)
+          VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
           ON CONFLICT(option_code, option_value) DO UPDATE SET
             customer_description = excluded.customer_description,
             option_type = excluded.option_type,
-            is_highlighted = excluded.is_highlighted,
             updated_at = CURRENT_TIMESTAMP
-        `).run(spec.option_code, spec.option_value, desc, type, highlighted);
+        `).run(spec.option_code, spec.option_value, desc, type);
 
-        // 3. Propagate to other vehicles
+        // 3. Propagate description and type to other vehicles (leaving their vehicle-specific highlights alone)
         db.prepare(`
           UPDATE model_specifications
-          SET customer_description = ?, option_type = ?, is_highlighted = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
+          SET customer_description = ?, option_type = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
           WHERE option_code = ? AND option_value = ? AND vehicle_model_id != ? AND source != 'manual'
-        `).run(desc, type, highlighted, spec.option_code, spec.option_value, spec.vehicle_model_id);
+        `).run(desc, type, spec.option_code, spec.option_value, spec.vehicle_model_id);
       }
     })();
 
@@ -383,6 +375,168 @@ router.delete('/:id', (req, res) => {
     res.json({
       success: true,
       message: `Deleted specification "${spec.option_code} - ${spec.option_value}".`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 6. Compare specifications for 2 to 4 vehicles
+router.get('/compare', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { vehicleIds } = req.query;
+
+    if (!vehicleIds) {
+      return res.status(400).json({ success: false, error: 'vehicleIds parameter is required.' });
+    }
+
+    const ids = String(vehicleIds)
+      .split(',')
+      .map(id => parseInt(id.trim(), 10))
+      .filter(id => !isNaN(id) && id > 0);
+
+    if (ids.length < 2 || ids.length > 4) {
+      return res.status(400).json({
+        success: false,
+        error: `Please select between 2 and 4 vehicles to compare. (Selected: ${ids.length})`
+      });
+    }
+
+    const placeholders = ids.map(() => '?').join(',');
+    const vehicles = db.prepare(`
+      SELECT id, model_year, katashiki, sfx, material_no, car_name, car_description
+      FROM vehicle_models
+      WHERE id IN (${placeholders})
+      ORDER BY katashiki ASC, sfx ASC
+    `).all(...ids);
+
+    if (vehicles.length < 2) {
+      return res.status(404).json({
+        success: false,
+        error: 'At least 2 valid vehicle records must be found.'
+      });
+    }
+
+    // Enforce same base model rule (part before '-')
+    const baseModels = Array.from(
+      new Set(
+        vehicles.map((v) =>
+          v.katashiki && v.katashiki.includes('-')
+            ? v.katashiki.split('-')[0].trim()
+            : (v.katashiki || '').trim()
+        )
+      )
+    );
+
+    if (baseModels.length > 1) {
+      return res.status(400).json({
+        success: false,
+        error: `Only vehicles with the same base model (part before '-') can be compared together. Selected models contain different prefixes: ${baseModels.join(', ')}.`
+      });
+    }
+
+    // Ensure all selected vehicles have their specs initialized
+    for (const v of vehicles) {
+      ensureVehicleSpecsPopulated(db, v.id);
+    }
+
+    const specifications = db.prepare(`
+      SELECT 
+        s.id,
+        s.vehicle_model_id,
+        s.option_code,
+        s.option_value,
+        s.customer_description,
+        s.option_type,
+        s.is_highlighted,
+        s.source,
+        s.updated_at
+      FROM model_specifications s
+      WHERE s.vehicle_model_id IN (${placeholders})
+      ORDER BY s.option_code ASC, s.vehicle_model_id ASC
+    `).all(...ids);
+
+    res.json({
+      success: true,
+      vehicles,
+      specifications
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 7. Save batch changes from comparison modal
+router.post('/compare/save', (req, res) => {
+  try {
+    const db = getDatabase();
+    const { updates, syncDictionary = true } = req.body;
+
+    if (!Array.isArray(updates) || updates.length === 0) {
+      return res.status(400).json({ success: false, error: 'No specification updates provided.' });
+    }
+
+    const updateSpecStmt = db.prepare(`
+      UPDATE model_specifications
+      SET 
+        customer_description = ?,
+        option_type = ?,
+        is_highlighted = ?,
+        source = 'manual',
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+
+    const upsertDictStmt = db.prepare(`
+      INSERT INTO specification_dictionary
+        (option_code, option_value, customer_description, option_type, updated_at)
+      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(option_code, option_value) DO UPDATE SET
+        customer_description = excluded.customer_description,
+        option_type = excluded.option_type,
+        updated_at = CURRENT_TIMESTAMP
+    `);
+
+    const transaction = db.transaction(() => {
+      const dictUpdates = new Map();
+
+      for (const item of updates) {
+        if (!item.id) continue;
+        const desc = String(item.customer_description || '').trim().toUpperCase();
+        const type = item.option_type || 'N/A';
+        const highlighted = item.is_highlighted ? 1 : 0;
+
+        updateSpecStmt.run(desc, type, highlighted, item.id);
+
+        if (syncDictionary && item.option_code && item.option_value) {
+          const dictKey = `${item.option_code}:::${item.option_value}`;
+          dictUpdates.set(dictKey, {
+            option_code: item.option_code,
+            option_value: item.option_value,
+            customer_description: desc,
+            option_type: type
+          });
+        }
+      }
+
+      if (syncDictionary) {
+        for (const dict of dictUpdates.values()) {
+          upsertDictStmt.run(
+            dict.option_code,
+            dict.option_value,
+            dict.customer_description,
+            dict.option_type
+          );
+        }
+      }
+    });
+
+    transaction();
+
+    res.json({
+      success: true,
+      message: `Successfully saved batch updates for ${updates.length} specifications across compared vehicles.`
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
