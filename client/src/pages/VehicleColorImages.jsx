@@ -434,7 +434,9 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
             <div className="relative flex-1">
               <SearchableSelect
                 options={vehicles.map((v) => {
-                  const sfxTag = v.sfx ? ` [SFX: ${v.sfx}]` : '';
+                  const sfxTag = v.sfx
+                    ? ` [SFX: ${v.sfx}${v.material_no ? ` - ${v.material_no}` : ''}]`
+                    : (v.material_no ? ` [MAT: ${v.material_no}]` : '');
                   return {
                     value: v.id,
                     label: v.car_name ? `${v.katashiki}${sfxTag} — ${v.car_name}` : `${v.katashiki}${sfxTag}`,
@@ -461,7 +463,7 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                 </span>
                 {currentVehicle.sfx && (
                   <span className="px-2.5 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold font-mono text-[11px]">
-                    SFX: {currentVehicle.sfx}
+                    SFX: {currentVehicle.sfx}{currentVehicle.material_no ? ` - ${currentVehicle.material_no}` : ''}
                   </span>
                 )}
                 <span className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[11px]">

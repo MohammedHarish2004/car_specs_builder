@@ -22,7 +22,7 @@ router.get('/filters', (req, res) => {
 
     // Also fetch vehicle model details for rich display in dropdown
     let modelsQuery = `
-      SELECT id, model_year, katashiki, sfx, car_name, car_description
+      SELECT id, model_year, katashiki, sfx, material_no, car_name, car_description
       FROM vehicle_models
       WHERE katashiki IS NOT NULL AND katashiki != ''
     `;

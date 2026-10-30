@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS vehicle_models (
     model_year TEXT NOT NULL,
     katashiki TEXT,
     sfx TEXT DEFAULT '',
+    material_no TEXT DEFAULT '',
     car_name TEXT,
     car_description TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -19,6 +20,9 @@ ON vehicle_models(katashiki);
 
 CREATE INDEX IF NOT EXISTS idx_vehicle_models_sfx 
 ON vehicle_models(sfx);
+
+CREATE INDEX IF NOT EXISTS idx_vehicle_models_material_no 
+ON vehicle_models(material_no);
 
 -- 2. Technical Data (Imported Raw Options)
 CREATE TABLE IF NOT EXISTS technical_data (
@@ -87,6 +91,7 @@ CREATE TABLE IF NOT EXISTS vehicle_color_images (
     vehicle_color_id INTEGER NOT NULL REFERENCES vehicle_colors(id) ON DELETE CASCADE,
     image_path TEXT NOT NULL,
     file_name TEXT NOT NULL,
+
     file_size INTEGER,
     mime_type TEXT,
     caption TEXT,

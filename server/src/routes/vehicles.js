@@ -10,7 +10,7 @@ const router = Router();
 router.get('/', (req, res) => {
   try {
     const db = getDatabase();
-    const { search, modelYear, sfx, baseModel, katashiki } = req.query;
+    const { search, modelYear, sfx, baseModel, katashiki, hasMaterialNo } = req.query;
 
     let query = `
       SELECT 
@@ -18,6 +18,7 @@ router.get('/', (req, res) => {
         v.model_year,
         v.katashiki,
         v.sfx,
+        v.material_no,
         v.car_name,
         v.car_description,
         v.created_at,
@@ -30,15 +31,20 @@ router.get('/', (req, res) => {
     `;
     const params = [];
 
+    if (hasMaterialNo === 'true' || hasMaterialNo === '1') {
+      query += ` AND v.material_no IS NOT NULL AND TRIM(v.material_no) != ''`;
+    }
+
     if (search) {
       query += ` AND (
         v.katashiki LIKE ? OR 
         v.sfx LIKE ? OR 
+        v.material_no LIKE ? OR 
         v.car_name LIKE ? OR 
         v.car_description LIKE ?
       )`;
       const s = `%${search}%`;
-      params.push(s, s, s, s);
+      params.push(s, s, s, s, s);
     }
 
     if (modelYear) {
@@ -97,13 +103,14 @@ router.get('/filters', (req, res) => {
 
     // Full list of vehicle variants for reactive cascading filters on the client
     const vehicleModels = db.prepare(`
-      SELECT id, katashiki, sfx, model_year, car_name 
+      SELECT id, katashiki, sfx, material_no, model_year, car_name 
       FROM vehicle_models 
       ORDER BY katashiki ASC, sfx ASC
     `).all().map(v => ({
       ...v,
       base_model: v.katashiki && v.katashiki.includes('-') ? v.katashiki.split('-')[0].trim() : (v.katashiki || '').trim(),
-      sfx: (v.sfx || '').trim()
+      sfx: (v.sfx || '').trim(),
+      material_no: (v.material_no || '').trim()
     }));
 
     res.json({
@@ -161,7 +168,7 @@ router.get('/:id', (req, res) => {
 router.put('/:id', (req, res) => {
   try {
     const db = getDatabase();
-    const { model_year, katashiki, sfx, car_name, car_description } = req.body;
+    const { model_year, katashiki, sfx, material_no, car_name, car_description } = req.body;
 
     if (!model_year || !katashiki) {
       return res.status(400).json({ success: false, error: 'Model Year and Katashiki (Model) are required.' });
@@ -173,6 +180,7 @@ router.put('/:id', (req, res) => {
         model_year = ?, 
         katashiki = ?, 
         sfx = ?,
+        material_no = ?,
         car_name = ?, 
         car_description = ?, 
         updated_at = CURRENT_TIMESTAMP
@@ -183,6 +191,7 @@ router.put('/:id', (req, res) => {
       model_year,
       katashiki,
       sfx !== undefined ? String(sfx).trim() : '',
+      material_no !== undefined ? String(material_no).trim() : '',
       car_name !== undefined ? car_name : null,
       car_description !== undefined ? car_description : null,
       req.params.id
@@ -196,11 +205,11 @@ router.put('/:id', (req, res) => {
   }
 });
 
-// PATCH quick update for Car Name and Car Description directly from table row
+// PATCH quick update for Car Name, Car Description and Material No directly from table row
 router.patch('/:id/car-details', (req, res) => {
   try {
     const db = getDatabase();
-    const { car_name, car_description, sfx } = req.body;
+    const { car_name, car_description, sfx, material_no } = req.body;
 
     db.prepare(`
       UPDATE vehicle_models
@@ -208,12 +217,14 @@ router.patch('/:id/car-details', (req, res) => {
         car_name = COALESCE(?, car_name), 
         car_description = COALESCE(?, car_description), 
         sfx = COALESCE(?, sfx),
+        material_no = COALESCE(?, material_no),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(
       car_name !== undefined ? car_name : null,
       car_description !== undefined ? car_description : null,
       sfx !== undefined ? String(sfx).trim() : null,
+      material_no !== undefined ? String(material_no).trim() : null,
       req.params.id
     );
 

@@ -324,7 +324,9 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
           </label>
           <SearchableSelect
             options={vehicles.map((v) => {
-              const sfxTag = v.sfx ? ` [SFX: ${v.sfx}]` : '';
+              const sfxTag = v.sfx
+                ? ` [SFX: ${v.sfx}${v.material_no ? ` - ${v.material_no}` : ''}]`
+                : (v.material_no ? ` [MAT: ${v.material_no}]` : '');
               return {
                 value: v.id,
                 label: v.car_name ? `${v.katashiki}${sfxTag} — ${v.car_name}` : `${v.katashiki}${sfxTag}`,

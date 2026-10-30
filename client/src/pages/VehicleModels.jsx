@@ -31,6 +31,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const [selectedBaseModel, setSelectedBaseModel] = useState('');
   const [selectedKatashiki, setSelectedKatashiki] = useState('');
   const [selectedSfx, setSelectedSfx] = useState('');
+  const [onlyMaterialNo, setOnlyMaterialNo] = useState(true); // Default active: show only rows with Material Code
   const [filters, setFilters] = useState({
     years: [],
     katashikis: [],
@@ -45,6 +46,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     model_year: '',
     katashiki: '',
     sfx: '',
+    material_no: '',
     car_name: '',
     car_description: '',
   });
@@ -65,6 +67,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         baseModel: selectedBaseModel,
         katashiki: selectedKatashiki,
         sfx: selectedSfx,
+        hasMaterialNo: onlyMaterialNo ? 'true' : '',
       });
       if (res.success) {
         setVehicles(res.data);
@@ -96,7 +99,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       fetchVehicles();
     }, 200);
     return () => clearTimeout(timer);
-  }, [search, selectedYear, selectedBaseModel, selectedKatashiki, selectedSfx]);
+  }, [search, selectedYear, selectedBaseModel, selectedKatashiki, selectedSfx, onlyMaterialNo]);
 
   // Master vehicles list used for populating cascading dropdowns
   const masterList = (filters.vehicleModels && filters.vehicleModels.length > 0)
@@ -106,13 +109,45 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         base_model: v.katashiki && v.katashiki.includes('-')
           ? v.katashiki.split('-')[0].trim()
           : (v.katashiki || '').trim(),
-        sfx: (v.sfx || '').trim()
+        sfx: (v.sfx || '').trim(),
+        material_no: (v.material_no || '').trim()
       }));
 
-  // 1. Model Year Options
+  // Filtered master list according to Material Code toggle (affects ALL cascading dropdowns)
+  const scopedMasterList = onlyMaterialNo
+    ? masterList.filter((v) => v.material_no && String(v.material_no).trim() !== '')
+    : masterList;
+
+  // Auto-validate active filters when toggle changes so user isn't stuck on an invalid option
+  useEffect(() => {
+    if (onlyMaterialNo) {
+      if (selectedKatashiki) {
+        const stillValid = scopedMasterList.some((v) => v.katashiki === selectedKatashiki);
+        if (!stillValid) setSelectedKatashiki('');
+      }
+      if (selectedBaseModel) {
+        const stillValid = scopedMasterList.some((v) => v.base_model === selectedBaseModel);
+        if (!stillValid) setSelectedBaseModel('');
+      }
+      if (selectedSfx) {
+        const stillValid = scopedMasterList.some((v) => v.sfx === selectedSfx);
+        if (!stillValid) setSelectedSfx('');
+      }
+      if (selectedYear) {
+        const stillValid = scopedMasterList.some((v) => String(v.model_year) === String(selectedYear));
+        if (!stillValid) setSelectedYear('');
+      }
+    }
+  }, [onlyMaterialNo]);
+
+  // 1. Model Year Options (Scoped to Material Code toggle)
+  const availableYears = Array.from(
+    new Set(scopedMasterList.map((v) => String(v.model_year)).filter(Boolean))
+  ).sort((a, b) => b.localeCompare(a));
+
   const yearOptions = [
     { value: '', label: 'All Model Years' },
-    ...(filters.years || []).map((y) => ({
+    ...availableYears.map((y) => ({
       value: String(y),
       label: String(y),
     })),
@@ -121,7 +156,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   // 2. Base Model Options (1st digit/prefix, e.g. GGN225L)
   const availableBaseModels = Array.from(
     new Set(
-      masterList
+      scopedMasterList
         .filter((v) => !selectedYear || String(v.model_year) === String(selectedYear))
         .map((v) => v.base_model)
         .filter(Boolean)
@@ -131,9 +166,16 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const baseModelOptions = [
     { value: '', label: 'All Base Models' },
     ...availableBaseModels.map((bm) => {
-      const count = masterList.filter(
-        (v) => (!selectedYear || String(v.model_year) === String(selectedYear)) && v.base_model === bm
-      ).length;
+      // Count unique Katashikis (Full Models) under this base model, skipping duplicates!
+      const uniqueKatashikis = new Set(
+        scopedMasterList
+          .filter(
+            (v) => (!selectedYear || String(v.model_year) === String(selectedYear)) && v.base_model === bm
+          )
+          .map((v) => v.katashiki?.trim())
+          .filter(Boolean)
+      );
+      const count = uniqueKatashikis.size;
       return {
         value: bm,
         label: `${bm} (${count})`,
@@ -145,7 +187,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   // If selectedBaseModel is chosen, ONLY show Katashikis starting with that base model!
   const availableKatashikis = Array.from(
     new Set(
-      masterList
+      scopedMasterList
         .filter((v) => {
           if (selectedYear && String(v.model_year) !== String(selectedYear)) return false;
           if (selectedBaseModel && v.base_model !== selectedBaseModel) return false;
@@ -162,19 +204,29 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       label: selectedBaseModel ? `All ${selectedBaseModel} Models` : 'All Full Models (Both Numbers)'
     },
     ...availableKatashikis.map((k) => {
-      const match = masterList.find((v) => v.katashiki === k);
-      const name = match?.car_name ? ` — ${match.car_name}` : '';
+      // Count unique SFX numbers under this Katashiki (Full Model)
+      const matchingVehicles = scopedMasterList.filter((v) => {
+        if (selectedYear && String(v.model_year) !== String(selectedYear)) return false;
+        if (selectedBaseModel && v.base_model !== selectedBaseModel) return false;
+        return v.katashiki === k;
+      });
+      const uniqueSfx = new Set(
+        matchingVehicles
+          .map((v) => v.sfx?.trim())
+          .filter(Boolean)
+      );
+      const sfxCount = uniqueSfx.size;
       return {
         value: k,
-        label: `${k}${name}`,
+        label: `${k} (${sfxCount})`,
       };
     }),
   ];
 
-  // 4. SFX Options (SearchableSelect)
+  // 4. SFX Options (SearchableSelect) with concatenated Material No.
   const availableSfxList = Array.from(
     new Set(
-      masterList
+      scopedMasterList
         .filter((v) => {
           if (selectedYear && String(v.model_year) !== String(selectedYear)) return false;
           if (selectedBaseModel && v.base_model !== selectedBaseModel) return false;
@@ -188,29 +240,45 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
   const sfxOptions = [
     { value: '', label: 'All SFX Nos.' },
-    ...availableSfxList.map((s) => ({
-      value: s,
-      label: `SFX: ${s}`,
-    })),
+    ...availableSfxList.map((s) => {
+      const matchingVehicles = scopedMasterList.filter((v) => {
+        if (selectedYear && String(v.model_year) !== String(selectedYear)) return false;
+        if (selectedBaseModel && v.base_model !== selectedBaseModel) return false;
+        if (selectedKatashiki && v.katashiki !== selectedKatashiki) return false;
+        return v.sfx?.trim() === s;
+      });
+      const matNos = Array.from(
+        new Set(
+          matchingVehicles
+            .map((v) => v.material_no?.trim())
+            .filter(Boolean)
+        )
+      );
+      const matSuffix = matNos.length > 0 ? ` - ${matNos.join(', ')}` : '';
+      return {
+        value: s,
+        label: `SFX: ${s}${matSuffix}`,
+      };
+    }),
   ];
 
   const handleYearChange = (newYear) => {
     setSelectedYear(newYear);
     if (newYear) {
       if (selectedKatashiki) {
-        const stillValid = masterList.some(
+        const stillValid = scopedMasterList.some(
           (v) => String(v.model_year) === String(newYear) && v.katashiki === selectedKatashiki
         );
         if (!stillValid) setSelectedKatashiki('');
       }
       if (selectedBaseModel) {
-        const stillValid = masterList.some(
+        const stillValid = scopedMasterList.some(
           (v) => String(v.model_year) === String(newYear) && v.base_model === selectedBaseModel
         );
         if (!stillValid) setSelectedBaseModel('');
       }
       if (selectedSfx) {
-        const stillValid = masterList.some(
+        const stillValid = scopedMasterList.some(
           (v) => String(v.model_year) === String(newYear) && v.sfx === selectedSfx
         );
         if (!stillValid) setSelectedSfx('');
@@ -221,13 +289,13 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const handleBaseModelChange = (newBaseModel) => {
     setSelectedBaseModel(newBaseModel);
     if (selectedKatashiki && newBaseModel) {
-      const match = masterList.find((v) => v.katashiki === selectedKatashiki);
+      const match = scopedMasterList.find((v) => v.katashiki === selectedKatashiki);
       if (match && match.base_model !== newBaseModel) {
         setSelectedKatashiki('');
       }
     }
     if (selectedSfx && newBaseModel) {
-      const sfxValid = masterList.some(
+      const sfxValid = scopedMasterList.some(
         (v) => v.base_model === newBaseModel && v.sfx === selectedSfx
       );
       if (!sfxValid) setSelectedSfx('');
@@ -237,13 +305,13 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const handleKatashikiChange = (newKatashiki) => {
     setSelectedKatashiki(newKatashiki);
     if (newKatashiki) {
-      const match = masterList.find((v) => v.katashiki === newKatashiki);
+      const match = scopedMasterList.find((v) => v.katashiki === newKatashiki);
       const prefix = match ? match.base_model : (newKatashiki.includes('-') ? newKatashiki.split('-')[0].trim() : '');
       if (prefix && prefix !== selectedBaseModel) {
         setSelectedBaseModel(prefix);
       }
       if (selectedSfx) {
-        const sfxValid = masterList.some(
+        const sfxValid = scopedMasterList.some(
           (v) => v.katashiki === newKatashiki && v.sfx === selectedSfx
         );
         if (!sfxValid) setSelectedSfx('');
@@ -270,13 +338,15 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     );
   };
 
-  // Save Car Name & Description for a specific row
+  // Save Car Name, Description & Material No. for a specific row
   const handleSaveCarDetails = async (v) => {
     try {
       setSavingRows((prev) => ({ ...prev, [v.id]: true }));
       const res = await api.updateCarDetails(v.id, {
         car_name: v.car_name || '',
         car_description: v.car_description || '',
+        material_no: v.material_no || '',
+        sfx: v.sfx || '',
       });
       if (res.success) {
         setVehicles((prev) =>
@@ -284,6 +354,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             item.id === v.id ? { ...item, isDirty: false, justSaved: true } : item
           )
         );
+        fetchFilters(); // Refresh filters so SFX - Material No. updates in cascading select
         setTimeout(() => {
           setVehicles((prev) =>
             prev.map((item) => (item.id === v.id ? { ...item, justSaved: false } : item))
@@ -294,7 +365,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           showToast({
             type: 'success',
             title: 'Car Details Saved',
-            message: `Updated "${v.car_name || v.katashiki}" for PDF specification sheets.`
+            message: `Updated "${v.car_name || v.katashiki}" details successfully.`
           });
         }
       }
@@ -313,6 +384,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       model_year: v.model_year,
       katashiki: v.katashiki || '',
       sfx: v.sfx || '',
+      material_no: v.material_no || '',
       car_name: v.car_name || '',
       car_description: v.car_description || '',
     });
@@ -361,6 +433,10 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     }
   };
 
+  const displayVehicles = onlyMaterialNo
+    ? vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
+    : vehicles;
+
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
       {/* Header & Cascading Filter Controls */}
@@ -377,7 +453,37 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            {/* Material Code Only Toggle Button (Default Active) */}
+            <button
+              type="button"
+              onClick={() => setOnlyMaterialNo((prev) => !prev)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all border shadow-sm active:scale-95 ${
+                onlyMaterialNo
+                  ? 'bg-emerald-600 hover:bg-emerald-500 !text-white border-emerald-500 shadow-emerald-900/30'
+                  : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+              }`}
+              style={onlyMaterialNo ? { color: '#ffffff' } : {}}
+              title={
+                onlyMaterialNo
+                  ? 'Filter is ACTIVE: Showing ONLY vehicles with Material Code entered. Click to show all.'
+                  : 'Showing ALL vehicles. Click to show only vehicles with Material Code.'
+              }
+            >
+              <div
+                className={`w-2 h-2 rounded-full ${
+                  onlyMaterialNo ? 'bg-white animate-pulse' : 'bg-slate-400 dark:bg-slate-600'
+                }`}
+                style={onlyMaterialNo ? { backgroundColor: '#ffffff' } : {}}
+              />
+              <span style={onlyMaterialNo ? { color: '#ffffff' } : {}}>
+                Material Code:{' '}
+                <strong style={onlyMaterialNo ? { color: '#ffffff' } : {}}>
+                  {onlyMaterialNo ? 'Entered Only' : 'All Cars'}
+                </strong>
+              </span>
+            </button>
+
             {hasActiveFilters && (
               <button
                 type="button"
@@ -390,7 +496,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               </button>
             )}
             <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400 font-medium">
-              Showing <strong className="text-emerald-400 font-bold">{vehicles.length}</strong> vehicles
+              Showing <strong className="text-emerald-400 font-bold">{displayVehicles.length}</strong> vehicles
             </div>
             <button
               type="button"
@@ -499,6 +605,12 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 <th className="py-3.5 px-3 min-w-[85px] text-center">
                   <span className="text-amber-300 font-bold">SFX No.</span>
                 </th>
+                <th className="py-3.5 px-3 min-w-[150px]">
+                  <span className="flex items-center gap-1.5 text-amber-300">
+                    <Layers size={13} />
+                    Material No.
+                  </span>
+                </th>
                 <th className="py-3.5 px-3 min-w-[220px]">
                   <span className="flex items-center gap-1.5 text-amber-300">
                     <FileText size={13} />
@@ -520,21 +632,30 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <tbody className="divide-y divide-slate-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
+                  <td colSpan="9" className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <RefreshCw size={16} className="animate-spin text-emerald-400" />
                       Loading vehicle models...
                     </div>
                   </td>
                 </tr>
-              ) : vehicles.length === 0 ? (
+              ) : displayVehicles.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-12 text-center text-slate-400">
-                    No vehicle records found matching your filters.
+                  <td colSpan="9" className="py-12 text-center text-slate-400 space-y-1">
+                    <p className="font-semibold text-slate-300">
+                      {onlyMaterialNo
+                        ? 'No vehicle records found with a Material Code entered.'
+                        : 'No vehicle records found matching your filters.'}
+                    </p>
+                    {onlyMaterialNo && (
+                      <p className="text-xs text-slate-500">
+                        Turn off the &quot;Material Code: Entered Only&quot; toggle above to view and assign Material Codes to all cars.
+                      </p>
+                    )}
                   </td>
                 </tr>
               ) : (
-                vehicles.map((v) => {
+                displayVehicles.map((v) => {
                   const isSaving = savingRows[v.id];
                   return (
                     <tr key={v.id} className="hover:bg-slate-800/30 transition-colors group">
@@ -561,6 +682,20 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                         ) : (
                           <span className="text-slate-600 font-mono text-xs">—</span>
                         )}
+                      </td>
+
+                      {/* Manual Typing: Material No. */}
+                      <td className="py-2.5 px-3">
+                        <div className="relative">
+                          <input
+                            type="text"
+                            value={v.material_no || ''}
+                            onChange={(e) => handleRowChange(v.id, 'material_no', e.target.value)}
+                            onBlur={() => v.isDirty && handleSaveCarDetails(v)}
+                            placeholder="e.g. MAT-10294"
+                            className="w-full bg-slate-950/90 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-mono font-medium shadow-inner"
+                          />
+                        </div>
                       </td>
 
                       {/* Manual Typing: Car Name for PDF */}
@@ -730,8 +865,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 </div>
               </div>
 
-              {/* Model Year, Katashiki (Model), and SFX No. */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Model Year, Katashiki (Model), SFX No., and Material No. */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-slate-300 font-semibold mb-1">Model Year *</label>
                   <input
@@ -761,6 +896,17 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                     value={editForm.sfx || ''}
                     onChange={(e) => setEditForm({ ...editForm, sfx: e.target.value.toUpperCase() })}
                     placeholder="e.g. CM, CS"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono font-bold focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-amber-300 font-semibold mb-1">Material No.</label>
+                  <input
+                    type="text"
+                    value={editForm.material_no || ''}
+                    onChange={(e) => setEditForm({ ...editForm, material_no: e.target.value })}
+                    placeholder="e.g. MAT-10294"
                     className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-mono font-bold focus:border-amber-500 focus:outline-none"
                   />
                 </div>

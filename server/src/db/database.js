@@ -27,7 +27,7 @@ export function initSchema(databaseInstance = null) {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
 
-  // Check if sfx column exists in vehicle_models and add if missing
+  // Check if sfx and material_no columns exist in vehicle_models and add if missing
   try {
     const tableInfo = targetDb.prepare("PRAGMA table_info(vehicle_models)").all();
     if (tableInfo.length > 0) {
@@ -35,6 +35,11 @@ export function initSchema(databaseInstance = null) {
       if (!hasSfx) {
         targetDb.exec("ALTER TABLE vehicle_models ADD COLUMN sfx TEXT DEFAULT '';");
         targetDb.exec("CREATE INDEX IF NOT EXISTS idx_vehicle_models_sfx ON vehicle_models(sfx);");
+      }
+      const hasMaterialNo = tableInfo.some(c => c.name === 'material_no');
+      if (!hasMaterialNo) {
+        targetDb.exec("ALTER TABLE vehicle_models ADD COLUMN material_no TEXT DEFAULT '';");
+        targetDb.exec("CREATE INDEX IF NOT EXISTS idx_vehicle_models_material_no ON vehicle_models(material_no);");
       }
     }
   } catch (e) {

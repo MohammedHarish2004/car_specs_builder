@@ -526,7 +526,7 @@ export default function ModelSpecMaster({
                 </span>
                 {vehicle.sfx && (
                   <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 font-mono font-bold text-xs border border-amber-500/30">
-                    SFX: {vehicle.sfx}
+                    SFX: {vehicle.sfx}{vehicle.material_no ? ` - ${vehicle.material_no}` : ''}
                   </span>
                 )}
               </div>
@@ -562,7 +562,9 @@ export default function ModelSpecMaster({
                   )
                 : []
               ).map((v) => {
-                const sfxTag = v.sfx ? ` [SFX: ${v.sfx}]` : '';
+                const sfxTag = v.sfx
+                  ? ` [SFX: ${v.sfx}${v.material_no ? ` - ${v.material_no}` : ''}]`
+                  : (v.material_no ? ` [MAT: ${v.material_no}]` : '');
                 const nameTag = v.car_name ? ` — ${v.car_name}` : '';
                 return {
                   value: String(v.id),
