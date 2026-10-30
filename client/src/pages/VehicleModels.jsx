@@ -18,7 +18,10 @@ import {
   Check,
   FileText,
   Sparkles,
-  RotateCcw
+  RotateCcw,
+  GripVertical,
+  ArrowUpRight,
+  ArrowDownLeft
 } from 'lucide-react';
 import { api } from '../api/client';
 import SearchableSelect from '../components/SearchableSelect';
@@ -43,20 +46,114 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
   // 4-Car Specification Comparison & Batch Editor State (Min 2, Max 4)
   const [selectedVehicleIds, setSelectedVehicleIds] = useState([]);
+  const [selectedCarsCache, setSelectedCarsCache] = useState({}); // { [vehicleId]: carObject }
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
+
+  // Floating Comparison Dock placement: 'bottom' | 'top' or manual drag coordinates
+  const [dockCorner, setDockCorner] = useState('bottom'); // 'bottom' | 'top'
+  const [dockPos, setDockPos] = useState(null); // { left: number, top: number } | null
+  const [isDraggingDock, setIsDraggingDock] = useState(false);
+  const dragStartRef = React.useRef({ mouseX: 0, mouseY: 0, dockLeft: 0, dockTop: 0 });
+
+  const handleDragStart = (e) => {
+    e.preventDefault();
+    setIsDraggingDock(true);
+    const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
+    const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
+
+    const dockElem = document.getElementById('comparison-floating-dock');
+    const rect = dockElem ? dockElem.getBoundingClientRect() : { left: 100, top: 100 };
+
+    dragStartRef.current = {
+      mouseX: clientX,
+      mouseY: clientY,
+      dockLeft: rect.left,
+      dockTop: rect.top,
+    };
+  };
+
+  React.useEffect(() => {
+    const handleMouseMove = (e) => {
+      if (!isDraggingDock) return;
+      const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
+      const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
+
+      const deltaX = clientX - dragStartRef.current.mouseX;
+      const deltaY = clientY - dragStartRef.current.mouseY;
+
+      const newLeft = Math.max(10, Math.min(window.innerWidth - 200, dragStartRef.current.dockLeft + deltaX));
+      const newTop = Math.max(10, Math.min(window.innerHeight - 60, dragStartRef.current.dockTop + deltaY));
+
+      setDockPos({ left: newLeft, top: newTop });
+    };
+
+    const handleMouseUp = () => {
+      if (isDraggingDock) {
+        setIsDraggingDock(false);
+      }
+    };
+
+    if (isDraggingDock) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUp);
+      window.addEventListener('touchmove', handleMouseMove);
+      window.addEventListener('touchend', handleMouseUp);
+    }
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('touchmove', handleMouseMove);
+      window.removeEventListener('touchend', handleMouseUp);
+    };
+  }, [isDraggingDock]);
+
+  const toggleDockCorner = () => {
+    setDockPos(null); // Reset manual coordinates
+    setDockCorner((prev) => (prev === 'bottom' ? 'top' : 'bottom'));
+  };
+
+  // Helper to retrieve car object by ID from cache or current vehicles list
+  const getCarById = (id) => {
+    return (
+      selectedCarsCache[id] ||
+      vehicles.find((v) => v.id === id) ||
+      null
+    );
+  };
 
   // Active Base Model (part before '-') of the selected vehicle(s)
   const activeBaseModel = React.useMemo(() => {
     if (selectedVehicleIds.length === 0) return null;
-    const firstCar = vehicles.find((v) => v.id === selectedVehicleIds[0]);
+    const firstCar = getCarById(selectedVehicleIds[0]);
     if (!firstCar) return null;
     return firstCar.katashiki && firstCar.katashiki.includes('-')
       ? firstCar.katashiki.split('-')[0].trim()
       : (firstCar.katashiki || '').trim();
-  }, [selectedVehicleIds, vehicles]);
+  }, [selectedVehicleIds, vehicles, selectedCarsCache]);
+
+  // When comparison selection is active, block changing model or filters
+  const isComparisonActive = selectedVehicleIds.length > 0;
+
+  const handleBlockedFilterClick = (e) => {
+    if (isComparisonActive) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      if (showToast) {
+        showToast({
+          type: 'warning',
+          title: 'Model Change Not Allowed',
+          message: 'While comparing, changing model is not allowed. Clear selected vehicles first.',
+        });
+      }
+      return true;
+    }
+    return false;
+  };
 
   const handleToggleVehicleSelection = (vehicleId) => {
-    const targetCar = vehicles.find((v) => v.id === vehicleId);
+    const targetCar = getCarById(vehicleId) || vehicles.find((v) => v.id === vehicleId);
     if (!targetCar) return;
 
     const targetBaseModel = targetCar.katashiki && targetCar.katashiki.includes('-')
@@ -89,6 +186,9 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           }
           return prev;
         }
+
+        // Cache the newly selected vehicle object
+        setSelectedCarsCache((cache) => ({ ...cache, [targetCar.id]: targetCar }));
         return [...prev, vehicleId];
       }
     });
@@ -96,6 +196,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
   const handleClearSelection = () => {
     setSelectedVehicleIds([]);
+    setSelectedCarsCache({});
   };
 
   const handleOpenComparison = () => {
@@ -510,7 +611,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     : vehicles;
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-200">
+    <div className="space-y-5 animate-in fade-in duration-200 pb-44">
       {/* Header & Cascading Filter Controls */}
       <div className="glass-panel rounded-2xl p-5 shadow-xl border border-slate-800 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3.5 border-b border-slate-800/80">
@@ -529,15 +630,20 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             {/* Material Code Only Toggle Button (Default Active) */}
             <button
               type="button"
-              onClick={() => setOnlyMaterialNo((prev) => !prev)}
+              onClick={(e) => {
+                if (handleBlockedFilterClick(e)) return;
+                setOnlyMaterialNo((prev) => !prev);
+              }}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all border shadow-sm active:scale-95 ${
                 onlyMaterialNo
                   ? 'bg-emerald-600 hover:bg-emerald-500 !text-white border-emerald-500 shadow-emerald-900/30'
                   : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-400 border-slate-300 dark:border-slate-700'
-              }`}
+              } ${isComparisonActive ? 'opacity-60 cursor-not-allowed' : ''}`}
               style={onlyMaterialNo ? { color: '#ffffff' } : {}}
               title={
-                onlyMaterialNo
+                isComparisonActive
+                  ? 'While comparing, changing model or filters is not allowed. Clear comparison first.'
+                  : onlyMaterialNo
                   ? 'Filter is ACTIVE: Showing ONLY vehicles with Material Code entered. Click to show all.'
                   : 'Showing ALL vehicles. Click to show only vehicles with Material Code.'
               }
@@ -572,9 +678,18 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             {hasActiveFilters && (
               <button
                 type="button"
-                onClick={handleClearAllFilters}
-                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors shadow-sm"
-                title="Reset all active filters"
+                onClick={(e) => {
+                  if (handleBlockedFilterClick(e)) return;
+                  handleClearAllFilters();
+                }}
+                className={`px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors shadow-sm ${
+                  isComparisonActive ? 'opacity-60 cursor-not-allowed' : ''
+                }`}
+                title={
+                  isComparisonActive
+                    ? 'While comparing, changing model is not allowed. Clear comparison first.'
+                    : 'Reset all active filters'
+                }
               >
                 <RotateCcw size={13} className="text-amber-400" />
                 <span>Reset Filters</span>
@@ -600,7 +715,11 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         {/* 5-Column Search & Cascading Filter Controls Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 items-end">
           {/* 1. Global Search */}
-          <div>
+          <div
+            onClickCapture={isComparisonActive ? handleBlockedFilterClick : undefined}
+            className={isComparisonActive ? 'cursor-not-allowed opacity-60' : ''}
+            title={isComparisonActive ? 'While comparing, changing model is not allowed. Clear comparison first.' : ''}
+          >
             <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
               Search Text
             </label>
@@ -609,29 +728,50 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               <input
                 type="text"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                disabled={isComparisonActive}
+                onChange={(e) => {
+                  if (isComparisonActive) return;
+                  setSearch(e.target.value);
+                }}
                 placeholder="Search Katashiki, SFX, Name..."
-                className="w-full bg-slate-900 border border-slate-700/80 focus:border-emerald-500 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition-colors"
+                className={`w-full bg-slate-900 border border-slate-700/80 focus:border-emerald-500 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition-colors ${
+                  isComparisonActive ? 'cursor-not-allowed' : ''
+                }`}
               />
             </div>
           </div>
 
           {/* 2. Model Year Filter */}
-          <div>
+          <div
+            onClickCapture={isComparisonActive ? handleBlockedFilterClick : undefined}
+            className={isComparisonActive ? 'cursor-not-allowed opacity-60' : ''}
+            title={isComparisonActive ? 'While comparing, changing model is not allowed. Clear comparison first.' : ''}
+          >
             <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
               Model Year
             </label>
             <SearchableSelect
               options={yearOptions}
               value={selectedYear}
-              onChange={handleYearChange}
+              onChange={(val) => {
+                if (isComparisonActive) {
+                  handleBlockedFilterClick();
+                  return;
+                }
+                handleYearChange(val);
+              }}
               placeholder="All Model Years"
-              isClearable={true}
+              isClearable={!isComparisonActive}
+              isDisabled={isComparisonActive}
             />
           </div>
 
           {/* 3. Base Model / Prefix Filter (e.g. GGN225L) */}
-          <div>
+          <div
+            onClickCapture={isComparisonActive ? handleBlockedFilterClick : undefined}
+            className={isComparisonActive ? 'cursor-not-allowed opacity-60' : ''}
+            title={isComparisonActive ? 'While comparing, changing model is not allowed. Clear comparison first.' : ''}
+          >
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center justify-between">
               <span>1. Base Model</span>
               <span className="text-[10px] text-emerald-400 font-mono font-bold">e.g. GGN225L</span>
@@ -639,15 +779,26 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <SearchableSelect
               options={baseModelOptions}
               value={selectedBaseModel}
-              onChange={handleBaseModelChange}
+              onChange={(val) => {
+                if (isComparisonActive) {
+                  handleBlockedFilterClick();
+                  return;
+                }
+                handleBaseModelChange(val);
+              }}
               placeholder="All Base Models"
-              isClearable={true}
+              isClearable={!isComparisonActive}
+              isDisabled={isComparisonActive}
               isMono={true}
             />
           </div>
 
           {/* 4. Full Katashiki Filter (e.g. GGN225L-DTTHKV) */}
-          <div>
+          <div
+            onClickCapture={isComparisonActive ? handleBlockedFilterClick : undefined}
+            className={isComparisonActive ? 'cursor-not-allowed opacity-60' : ''}
+            title={isComparisonActive ? 'While comparing, changing model is not allowed. Clear comparison first.' : ''}
+          >
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center justify-between">
               <span>2. Full Model</span>
               <span className="text-[10px] text-teal-400 font-mono font-bold">Both Numbers</span>
@@ -655,15 +806,26 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <SearchableSelect
               options={katashikiOptions}
               value={selectedKatashiki}
-              onChange={handleKatashikiChange}
+              onChange={(val) => {
+                if (isComparisonActive) {
+                  handleBlockedFilterClick();
+                  return;
+                }
+                handleKatashikiChange(val);
+              }}
               placeholder="All Full Models"
-              isClearable={true}
+              isClearable={!isComparisonActive}
+              isDisabled={isComparisonActive}
               isMono={true}
             />
           </div>
 
           {/* 5. SFX No. Filter (SearchableSelect) */}
-          <div>
+          <div
+            onClickCapture={isComparisonActive ? handleBlockedFilterClick : undefined}
+            className={isComparisonActive ? 'cursor-not-allowed opacity-60' : ''}
+            title={isComparisonActive ? 'While comparing, changing model is not allowed. Clear comparison first.' : ''}
+          >
             <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center justify-between">
               <span>3. SFX No.</span>
               <span className="text-[10px] text-amber-400 font-mono font-bold">e.g. L8</span>
@@ -671,9 +833,16 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <SearchableSelect
               options={sfxOptions}
               value={selectedSfx}
-              onChange={(val) => setSelectedSfx(val)}
+              onChange={(val) => {
+                if (isComparisonActive) {
+                  handleBlockedFilterClick();
+                  return;
+                }
+                setSelectedSfx(val);
+              }}
               placeholder="All SFX Nos."
-              isClearable={true}
+              isClearable={!isComparisonActive}
+              isDisabled={isComparisonActive}
               isMono={true}
             />
           </div>
@@ -1103,10 +1272,36 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         document.body
       )}
 
-      {/* Floating Bottom Comparison Dock (Visible when 1+ vehicles selected) */}
+      {/* Floating Comparison Dock (Visible when 1+ vehicles selected) - Movable & Top Corner Toggle */}
       {selectedVehicleIds.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9900] bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl px-5 py-3 shadow-2xl shadow-black/90 flex flex-wrap items-center justify-between gap-4 max-w-[96vw] animate-in slide-in-from-bottom-4">
-          <div className="flex items-center gap-3 shrink-0">
+        <div
+          id="comparison-floating-dock"
+          style={
+            dockPos
+              ? { left: `${dockPos.left}px`, top: `${dockPos.top}px`, position: 'fixed' }
+              : undefined
+          }
+          className={`${
+            dockPos
+              ? 'z-[9900]'
+              : dockCorner === 'top'
+              ? 'fixed top-4 right-4 z-[9900]'
+              : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9900]'
+          } bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl px-4 py-2.5 shadow-2xl shadow-black/90 flex flex-wrap items-center justify-between gap-3 max-w-[96vw] animate-in slide-in-from-bottom-3 transition-shadow ${
+            isDraggingDock ? 'ring-2 ring-emerald-500 shadow-emerald-950/80 cursor-grabbing' : ''
+          }`}
+        >
+          {/* Drag Handle to move dock anywhere */}
+          <div
+            onMouseDown={handleDragStart}
+            onTouchStart={handleDragStart}
+            className="cursor-grab active:cursor-grabbing p-1 text-slate-400 hover:text-white shrink-0 rounded-lg hover:bg-slate-800 transition-colors"
+            title="Click and drag to move this dock anywhere on screen"
+          >
+            <GripVertical size={16} />
+          </div>
+
+          <div className="flex items-center gap-2.5 shrink-0">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <div className="flex flex-col">
               <span className="text-xs font-bold text-white whitespace-nowrap">
@@ -1123,12 +1318,12 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           {/* Fully visible chips with no overflow clipping */}
           <div className="flex items-center gap-2 flex-wrap">
             {selectedVehicleIds.map((id, idx) => {
-              const car = vehicles.find((v) => v.id === id);
+              const car = getCarById(id);
               if (!car) return null;
               return (
                 <span
                   key={id}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-mono whitespace-nowrap shadow-sm transition-colors"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-mono whitespace-nowrap shadow-sm transition-colors"
                 >
                   <span className="text-[10px] font-bold text-slate-400 font-sans">#{idx + 1}</span>
                   <span className="font-bold text-emerald-400">{car.katashiki}</span>
@@ -1159,10 +1354,30 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           </div>
 
           <div className="flex items-center gap-2 shrink-0 ml-auto">
+            {/* Position Toggle Button: Move to Top Corner / Move to Bottom */}
+            <button
+              type="button"
+              onClick={toggleDockCorner}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0 flex items-center gap-1"
+              title={dockCorner === 'bottom' ? 'Dock to Top Corner' : 'Dock to Bottom Center'}
+            >
+              {dockCorner === 'bottom' ? (
+                <>
+                  <ArrowUpRight size={13} className="text-emerald-400" />
+                  <span className="text-[11px] hidden sm:inline">Top Corner</span>
+                </>
+              ) : (
+                <>
+                  <ArrowDownLeft size={13} className="text-teal-400" />
+                  <span className="text-[11px] hidden sm:inline">Bottom</span>
+                </>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={handleClearSelection}
-              className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0"
+              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0"
             >
               Clear
             </button>
@@ -1171,13 +1386,13 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               type="button"
               disabled={selectedVehicleIds.length < 2}
               onClick={handleOpenComparison}
-              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-lg shrink-0 whitespace-nowrap ${
+              className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg shrink-0 whitespace-nowrap ${
                 selectedVehicleIds.length >= 2
                   ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-950/50 ring-2 ring-emerald-500/50 animate-pulse cursor-pointer'
                   : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
               }`}
             >
-              <Sliders size={14} />
+              <Sliders size={13} />
               <span>
                 {selectedVehicleIds.length < 2
                   ? 'Select 1 More Car'

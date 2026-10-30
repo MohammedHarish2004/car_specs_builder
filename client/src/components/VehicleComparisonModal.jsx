@@ -155,7 +155,7 @@ export default function VehicleComparisonModal({
       const uniqueVals = Array.from(new Set(items.map((i) => (i.option_value || '').trim())));
 
       // Are all vehicles present and sharing the exact same value?
-      const allCarsHaveIt = vehicles.every((v) => items.some((i) => i.vehicle_model_id === v.id));
+      const allCarsHaveIt = vehicles.length > 0 && vehicles.every((v) => items.some((i) => String(i.vehicle_model_id) === String(v.id)));
       const isSame = allCarsHaveIt && uniqueVals.length === 1;
 
       // Group items by option_value
@@ -175,9 +175,19 @@ export default function VehicleComparisonModal({
         });
       }
 
+      if (valueGroups.length === 0) {
+        valueGroups.push({
+          option_value: '',
+          items: items,
+          equippedVehicleIds: items.map((i) => i.vehicle_model_id),
+          isHighlighted: items.some((i) => i.is_highlighted),
+          description: items[0]?.customer_description || `${code}`,
+        });
+      }
+
       // Check which vehicles don't have this option at all
       const missingVehicles = vehicles.filter(
-        (v) => !items.some((i) => i.vehicle_model_id === v.id)
+        (v) => !items.some((i) => String(i.vehicle_model_id) === String(v.id))
       );
 
       // Single option_type for the option_code (first non-empty or 'N/A')
@@ -234,6 +244,24 @@ export default function VehicleComparisonModal({
   }, [groupedMatrix, activeTab, search]);
 
   // Handlers for updating in-memory matrix (NO auto-save, manual save only)
+
+  // Safe vehicle theme retriever preventing any out-of-bounds or negative index crashes
+  const getVehicleTheme = (idx) => {
+    const safeIdx = Math.max(0, idx !== undefined && !isNaN(idx) ? idx : 0);
+    return VEHICLE_THEMES[safeIdx % VEHICLE_THEMES.length] || VEHICLE_THEMES[0];
+  };
+
+  // Get vehicle chip label: Material Code + SFX if material code entered; otherwise Car N + SFX
+  const getVehicleChipLabel = (v, idx) => {
+    const safeIdx = Math.max(0, idx !== undefined && !isNaN(idx) ? idx : 0);
+    const theme = getVehicleTheme(safeIdx);
+    if (!v) return theme.name;
+    const sfxPart = v.sfx ? ` [${v.sfx}]` : '';
+    if (v.material_no && String(v.material_no).trim() !== '') {
+      return `${v.material_no.trim()}${sfxPart}`;
+    }
+    return `${theme.name}${sfxPart}`;
+  };
 
   // 1. Update Option Type for an entire option_code (Single dropdown for all variants)
   const handleUpdateOptionType = (optionCode, newType) => {
@@ -348,42 +376,39 @@ export default function VehicleComparisonModal({
             }`}
           >
             {/* 1. Modal Header */}
-            <div className="px-5 py-4 border-b border-slate-800 bg-slate-900/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-                  <SlidersHorizontal size={20} />
+            <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/95 flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                  <SlidersHorizontal size={15} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-base font-bold text-white tracking-wide">
+                    <h2 className="text-sm font-bold text-white tracking-wide truncate">
                       Multi-Vehicle Specification Matrix Comparison
                     </h2>
                     {baseModelPrefix && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40">
-                        Base Model: {baseModelPrefix}
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40">
+                        Base: {baseModelPrefix}
                       </span>
                     )}
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                       {vehicles.length} Trims
                     </span>
                     {hasDirtyChanges && (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse">
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse">
                         {dirtyItemsMap.size} Unsaved Change{dirtyItemsMap.size > 1 ? 's' : ''}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-400">
-                    Compare option codes side-by-side. 🟢 Green = identical across all trims, 🔴 Red = variation across trims.
-                  </p>
                 </div>
               </div>
 
               {/* Action Buttons: Full View Toggle & Close */}
-              <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsFullView(!isFullView)}
-                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm ${
+                  className={`px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm ${
                     isFullView
                       ? 'bg-emerald-600/30 border-emerald-500/50 text-emerald-300 hover:bg-emerald-600/40 ring-1 ring-emerald-500/40'
                       : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border-slate-700'
@@ -392,12 +417,12 @@ export default function VehicleComparisonModal({
                 >
                   {isFullView ? (
                     <>
-                      <Minimize2 size={15} />
+                      <Minimize2 size={13} />
                       <span>Exit Full View</span>
                     </>
                   ) : (
                     <>
-                      <Maximize2 size={15} />
+                      <Maximize2 size={13} />
                       <span>Full View</span>
                     </>
                   )}
@@ -406,123 +431,133 @@ export default function VehicleComparisonModal({
                 <button
                   type="button"
                   onClick={handleAttemptClose}
-                  className="p-2 rounded-xl text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white bg-slate-800/80 hover:bg-slate-700 border border-slate-700 transition-colors"
                   title="Close modal"
                 >
-                  <X size={18} />
+                  <X size={15} />
                 </button>
               </div>
             </div>
 
             {/* 2. Compared Vehicles Bar (Car 1 to Car 4 Badges) */}
-            <div className="px-5 py-3 bg-slate-950/60 border-b border-slate-800/80 flex flex-wrap items-center gap-2.5 shrink-0">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mr-1">
-                <Car size={13} className="text-emerald-400" />
+            <div className="px-4 py-1.5 bg-slate-950/60 border-b border-slate-800/80 flex flex-wrap items-center gap-2 shrink-0">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mr-1">
+                <Car size={12} className="text-emerald-400" />
                 Comparing:
               </span>
               {vehicles.map((v, idx) => {
                 const theme = VEHICLE_THEMES[idx % VEHICLE_THEMES.length];
                 const sfxPart = v.sfx ? ` • SFX: ${v.sfx}` : '';
-                const matPart = v.material_no ? ` • MAT: ${v.material_no}` : '';
+                const hasMat = v.material_no && String(v.material_no).trim() !== '';
+                const label = hasMat ? v.material_no.trim() : theme.name;
 
                 return (
                   <div
                     key={v.id}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-semibold ${theme.badge} shadow-sm`}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-xs font-semibold ${theme.badge} shadow-sm`}
                   >
-                    <span className={`w-2 h-2 rounded-full ${theme.dot}`} />
-                    <span className="font-bold">{theme.name}:</span>
+                    <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
+                    <span className="font-bold">{label}:</span>
                     <span className="font-mono text-white">{v.katashiki}</span>
-                    <span className="text-[11px] opacity-80">{sfxPart}{matPart}</span>
+                    <span className="text-[10px] opacity-80">{sfxPart}</span>
                   </div>
                 );
               })}
             </div>
 
             {/* 3. Filter Controls & Search Bar */}
-            <div className="px-5 py-3 bg-slate-900 border-b border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3 shrink-0">
+            <div className="px-4 py-1.5 bg-slate-900 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
               {/* Filter Tabs */}
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setActiveTab('all')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
                     activeTab === 'all'
                       ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/30'
                       : 'bg-slate-800 text-slate-400 hover:text-white border border-slate-700/60'
                   }`}
                 >
-                  <Layers size={13} />
-                  <span>All Options ({totalCount})</span>
+                  <Layers size={12} />
+                  <span>All ({totalCount})</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab('same')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
                     activeTab === 'same'
                       ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/30'
                       : 'bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/50 border border-emerald-500/40'
                   }`}
                 >
-                  <CheckCircle2 size={13} className="text-emerald-400" />
-                  <span>🟢 Same Across All ({sameCount})</span>
+                  <CheckCircle2 size={12} className="text-emerald-400" />
+                  <span>🟢 Identical ({sameCount})</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setActiveTab('different')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
                     activeTab === 'different'
                       ? 'bg-rose-600 text-white shadow-md shadow-rose-900/30'
                       : 'bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 border border-rose-500/40'
                   }`}
                 >
-                  <AlertTriangle size={13} className="text-rose-400" />
-                  <span>🔴 Different Trims ({diffCount})</span>
+                  <AlertTriangle size={12} className="text-rose-400" />
+                  <span>🔴 Variations ({diffCount})</span>
                 </button>
 
                 {highlightedCount > 0 && (
                   <button
                     type="button"
                     onClick={() => setActiveTab('highlighted')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
                       activeTab === 'highlighted'
                         ? 'bg-amber-600 text-white shadow-md shadow-amber-900/30'
                         : 'bg-amber-950/40 text-amber-300 hover:bg-amber-900/50 border border-amber-500/40'
                     }`}
                   >
-                    <Sparkles size={13} className="text-amber-400" />
+                    <Sparkles size={12} className="text-amber-400" />
                     <span>Highlighted ({highlightedCount})</span>
                   </button>
                 )}
               </div>
 
               {/* Search Box */}
-              <div className="relative w-full md:w-72">
+              <div className="relative w-full sm:w-64">
                 <Search
-                  size={14}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  size={13}
+                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400"
                 />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Filter Code, Value, Description..."
-                  className="w-full bg-slate-950 border border-slate-700/80 focus:border-emerald-500 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition-colors"
+                  className="w-full bg-slate-950 border border-slate-700/80 focus:border-emerald-500 rounded-lg pl-8 pr-2.5 py-0.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition-colors h-7"
                 />
               </div>
             </div>
 
             {/* 4. Matrix Rows Container */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-slate-950/30">
+            <div className="flex-1 overflow-y-auto px-3 py-1 space-y-1 bg-slate-950/40">
+              {/* Sticky Table Column Header */}
+              <div className="sticky top-0 z-10 -mx-3 px-3 py-1 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                <div className="w-44 sm:w-52 shrink-0 text-emerald-400">Option Code</div>
+                <div className="w-52 sm:w-60 shrink-0 text-slate-300">Option Value & Trim / Mat. No</div>
+                <div className="flex-1 min-w-[200px] text-teal-300">Customer Specification (PDF Spec Sheet)</div>
+                <div className="w-28 shrink-0 text-center">Option Type</div>
+                <div className="w-14 shrink-0 text-center text-amber-400">Highlight</div>
+              </div>
+
               {loading ? (
                 <div className="h-64 flex flex-col items-center justify-center gap-3 text-slate-400">
                   <RefreshCw size={24} className="animate-spin text-emerald-400" />
                   <p className="text-sm font-semibold">Loading comparison specifications...</p>
                 </div>
               ) : filteredMatrix.length === 0 ? (
-                <div className="h-64 flex flex-col items-center justify-center gap-2 text-slate-400 border border-dashed border-slate-800 rounded-2xl">
+                <div className="h-64 flex flex-col items-center justify-center gap-2 text-slate-400 border border-dashed border-slate-800 rounded-2xl my-4">
                   <p className="text-sm font-semibold text-slate-300">No specifications matched your filter.</p>
                   <p className="text-xs">Try selecting 'All Options' or clear your search input.</p>
                 </div>
@@ -530,58 +565,152 @@ export default function VehicleComparisonModal({
                 filteredMatrix.map((group) => {
                   const isSame = group.isSame;
 
+                  // 🟢 CASE 1: All compared cars have the exact same value -> SINGLE COMPACT ROW!
+                  if (isSame) {
+                    const vg = group.valueGroups[0] || {
+                      option_value: '',
+                      equippedVehicleIds: [],
+                      description: '',
+                      isHighlighted: false,
+                    };
+
+                    return (
+                      <div
+                        key={group.option_code}
+                        className="rounded-lg border border-emerald-500/25 bg-emerald-950/15 hover:border-emerald-500/40 hover:bg-emerald-950/25 px-2.5 py-2 flex items-center gap-2 transition-colors min-h-[30px]"
+                      >
+                        {/* 1. Option Code */}
+                        <div className="w-44 sm:w-52 shrink-0">
+                          <div
+                            className="font-mono font-bold text-xs text-emerald-400 truncate leading-none"
+                            title={group.option_code}
+                          >
+                            {group.option_code}
+                          </div>
+                        </div>
+
+                        {/* 2. Value & Vehicle Chips (shows Material Code with SFX, or Car N with SFX) */}
+                        <div className="w-52 sm:w-60 shrink-0 flex items-center gap-1 flex-wrap">
+                          <span className="font-mono text-[11px] font-bold text-white bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800 leading-tight">
+                            {vg.option_value}
+                          </span>
+                          {(vg.equippedVehicleIds || []).map((vId, chipIdx) => {
+                            const vIdx = vehicles.findIndex((v) => String(v.id) === String(vId));
+                            const v = vIdx >= 0 ? vehicles[vIdx] : null;
+                            const theme = getVehicleTheme(vIdx >= 0 ? vIdx : chipIdx);
+                            const label = getVehicleChipLabel(v, vIdx >= 0 ? vIdx : chipIdx);
+
+                            return (
+                              <span
+                                key={vId || chipIdx}
+                                className={`inline-flex items-center gap-1 px-1.5 py-0 rounded text-[9px] font-bold border ${theme.badge} leading-tight`}
+                                title={`${theme.name}: ${v?.katashiki || 'Vehicle'} (${v?.sfx || 'No SFX'})`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
+                                <span>{label}</span>
+                              </span>
+                            );
+                          })}
+                        </div>
+
+                        {/* 3. Customer Specification Input */}
+                        <div className="flex-1 min-w-[200px]">
+                          <input
+                            type="text"
+                            value={vg.description}
+                            onChange={(e) =>
+                              handleUpdateDescription(group.option_code, vg.option_value, e.target.value)
+                            }
+                            className="w-full bg-slate-950 border border-slate-700/80 focus:border-emerald-500 rounded px-2 py-0.5 text-xs text-slate-100 font-medium uppercase focus:outline-none transition-colors h-6"
+                            placeholder="e.g. CUSTOMER SPECIFICATION..."
+                          />
+                        </div>
+
+                        {/* 4. Single Option Type Dropdown */}
+                        <div className="w-28 shrink-0">
+                          <select
+                            value={group.commonType}
+                            onChange={(e) => handleUpdateOptionType(group.option_code, e.target.value)}
+                            className={`w-full text-[11px] font-semibold px-1.5 py-0.5 rounded border focus:outline-none transition-colors h-6 ${
+                              group.commonType === 'Exterior'
+                                ? 'bg-blue-500/10 text-blue-300 border-blue-500/40'
+                                : group.commonType === 'Interior'
+                                ? 'bg-purple-500/10 text-purple-300 border-purple-500/40'
+                                : group.commonType === 'Safety'
+                                ? 'bg-rose-500/10 text-rose-300 border-rose-500/40'
+                                : group.commonType === 'Audio'
+                                ? 'bg-amber-500/10 text-amber-300 border-amber-500/40'
+                                : group.commonType === 'Technical'
+                                ? 'bg-teal-500/10 text-teal-300 border-teal-500/40'
+                                : 'bg-slate-900 text-slate-300 border-slate-700'
+                            }`}
+                          >
+                            {OPTION_TYPES.map((t) => (
+                              <option key={t} value={t} className="bg-slate-900 text-white">
+                                {t}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* 5. Highlight Checkbox */}
+                        <div className="w-14 shrink-0 flex items-center justify-center">
+                          <label
+                            className={`inline-flex items-center justify-center cursor-pointer select-none px-1.5 py-0.5 rounded border transition-all h-6 ${
+                              vg.isHighlighted
+                                ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
+                                : 'bg-slate-950 text-slate-500 border-slate-800 hover:border-slate-700'
+                            }`}
+                            title="Highlight this specification on PDF spec sheet"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={vg.isHighlighted}
+                              onChange={(e) =>
+                                handleToggleHighlight(group.option_code, vg.option_value, e.target.checked)
+                              }
+                              className="w-3.5 h-3.5 rounded border-amber-500 text-amber-500 focus:ring-amber-500 accent-amber-500 cursor-pointer"
+                            />
+                            <Sparkles
+                              size={11}
+                              className={`ml-1 ${vg.isHighlighted ? 'text-amber-400' : 'text-slate-600'}`}
+                            />
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // 🔴 CASE 2: Variation across trims -> Compact group with single-line variation sub-rows
                   return (
                     <div
                       key={group.option_code}
-                      className={`rounded-2xl border transition-all ${
-                        isSame
-                          ? 'border-emerald-500/40 bg-emerald-950/15 hover:border-emerald-500/60 shadow-sm'
-                          : 'border-rose-500/40 bg-rose-950/20 hover:border-rose-500/60 shadow-sm'
-                      } p-3.5 sm:p-4 space-y-3`}
+                      className="rounded-lg border border-rose-500/30 bg-rose-950/15 hover:border-rose-500/40 p-1.5 space-y-1 transition-all"
                     >
-                      {/* Row Header: Option Code + Status Pill + Single Option Type dropdown */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-slate-800/60">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span
-                            className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold tracking-wide ${
-                              isSame
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                : 'bg-rose-500/20 text-rose-300 border border-rose-500/40'
-                            }`}
-                          >
+                      {/* Variation Header: Option Code + Variation Badge + Single Option Type dropdown */}
+                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-rose-500/20">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-1.5 py-0.2 rounded text-[11px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40">
                             {group.option_code}
                           </span>
-
-                          {isSame ? (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                              <CheckCircle2 size={12} className="text-emerald-400" />
-                              IDENTICAL ACROSS ALL ({vehicles.length} CARS)
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">
-                              <AlertTriangle size={12} className="text-rose-400" />
-                              VARIATION DETECTED ({group.uniqueValuesCount} DIFFERENT VALUES)
-                            </span>
-                          )}
-
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                            <AlertTriangle size={10} className="text-rose-400" />
+                            VARIATION ({group.uniqueValuesCount} VALUES)
+                          </span>
                           {group.missingVehicles.length > 0 && (
-                            <span className="text-[10px] text-amber-400 font-semibold bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">
+                            <span className="text-[9px] text-amber-400 font-semibold bg-amber-500/10 px-1 py-0.2 rounded border border-amber-500/20">
                               Missing on {group.missingVehicles.length} car(s)
                             </span>
                           )}
                         </div>
 
                         {/* SINGLE Option Type dropdown for this entire Option Code */}
-                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                          <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                            Option Type:
-                          </label>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] font-bold text-slate-400 uppercase">Option Type:</span>
                           <select
                             value={group.commonType}
-                            onChange={(e) =>
-                              handleUpdateOptionType(group.option_code, e.target.value)
-                            }
-                            className={`text-xs font-semibold px-2.5 py-1.5 rounded-xl border focus:outline-none transition-colors ${
+                            onChange={(e) => handleUpdateOptionType(group.option_code, e.target.value)}
+                            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded border focus:outline-none transition-colors h-6 ${
                               group.commonType === 'Exterior'
                                 ? 'bg-blue-500/10 text-blue-300 border-blue-500/40'
                                 : group.commonType === 'Interior'
@@ -604,115 +733,102 @@ export default function VehicleComparisonModal({
                         </div>
                       </div>
 
-                      {/* Values & Customer Descriptions Matrix */}
-                      <div className="space-y-2.5">
-                        {group.valueGroups.map((vg, vIdx) => {
-                          return (
-                            <div
-                              key={`${group.option_code}_${vg.option_value}_${vIdx}`}
-                              className={`rounded-xl p-2.5 sm:p-3 border flex flex-col md:flex-row md:items-center gap-3 transition-colors ${
-                                isSame
-                                  ? 'bg-slate-900/70 border-emerald-500/20'
-                                  : 'bg-slate-900/90 border-rose-500/20'
-                              }`}
-                            >
-                              {/* Left: Option Value & Vehicle Chips */}
-                              <div className="md:w-5/12 space-y-1.5">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-mono text-xs font-bold text-white bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800 break-words">
-                                    {vg.option_value}
-                                  </span>
-
-                                  {/* Badges showing which vehicles have this value */}
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    {vg.equippedVehicleIds.map((vId) => {
-                                      const vehicleIndex = vehicles.findIndex((v) => v.id === vId);
-                                      const theme =
-                                        VEHICLE_THEMES[vehicleIndex % VEHICLE_THEMES.length];
-                                      const v = vehicles[vehicleIndex];
-
-                                      return (
-                                        <span
-                                          key={vId}
-                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${theme.badge}`}
-                                          title={`${theme.name}: ${v?.katashiki} (${v?.sfx || 'No SFX'})`}
-                                        >
-                                          <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
-                                          <span>{theme.name}</span>
-                                          {v?.sfx && <span className="opacity-75 font-mono">[{v.sfx}]</span>}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              </div>
-
-                              {/* Middle: Customer Description Input */}
-                              <div className="flex-1">
-                                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                  Customer Specification (PDF):
-                                </label>
-                                <input
-                                  type="text"
-                                  value={vg.description}
-                                  onChange={(e) =>
-                                    handleUpdateDescription(
-                                      group.option_code,
-                                      vg.option_value,
-                                      e.target.value
-                                    )
-                                  }
-                                  className="w-full bg-slate-950 border border-slate-700/80 focus:border-emerald-500 rounded-xl px-3 py-1.5 text-xs text-slate-100 font-semibold uppercase focus:outline-none transition-colors"
-                                  placeholder="e.g. 18-INCH ALLOY WHEELS WITH SPARE TIRE..."
-                                />
-                              </div>
-
-                              {/* Right: Highlight Checkbox */}
-                              <div className="shrink-0 flex items-center md:flex-col md:items-center justify-between gap-1 pt-1 md:pt-0">
-                                <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider">
-                                  Highlight
-                                </span>
-                                <label
-                                  className={`inline-flex items-center gap-1.5 cursor-pointer select-none text-xs font-bold px-2.5 py-1.5 rounded-xl border transition-all ${
-                                    vg.isHighlighted
-                                      ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm shadow-amber-950/50'
-                                      : 'bg-slate-950 text-slate-400 border-slate-800 hover:border-slate-700'
-                                  }`}
-                                  title="Highlight this specification feature on PDF spec sheets"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={vg.isHighlighted}
-                                    onChange={(e) =>
-                                      handleToggleHighlight(
-                                        group.option_code,
-                                        vg.option_value,
-                                        e.target.checked
-                                      )
-                                    }
-                                    className="w-4 h-4 rounded border-amber-500 text-amber-500 focus:ring-amber-500 accent-amber-500 cursor-pointer"
-                                  />
-                                  <Sparkles size={13} className={vg.isHighlighted ? 'text-amber-400' : 'text-slate-600'} />
-                                </label>
-                              </div>
+                      {/* Compact Variation Sub-rows */}
+                      <div className="space-y-0.5">
+                        {group.valueGroups.map((vg, vIdx) => (
+                          <div
+                            key={`${group.option_code}_${vg.option_value}_${vIdx}`}
+                            className="rounded px-2 py-2 bg-slate-900/90 border border-rose-500/20 flex items-center gap-2 min-h-[28px]"
+                          >
+                            {/* Option Code placeholder for column alignment */}
+                            <div className="w-44 sm:w-52 shrink-0 text-[10px] text-slate-500 font-mono italic">
+                              ↳ {group.option_code}
                             </div>
-                          );
-                        })}
+
+                            {/* Value & Car Badges */}
+                            <div className="w-52 sm:w-60 shrink-0 flex items-center gap-1 flex-wrap">
+                              <span className="font-mono text-[11px] font-bold text-white bg-slate-950 px-1.5 py-0.5 rounded border border-slate-800 break-words leading-tight">
+                                {vg.option_value}
+                              </span>
+                              {(vg.equippedVehicleIds || []).map((vId, chipIdx) => {
+                                const vIdx = vehicles.findIndex((v) => String(v.id) === String(vId));
+                                const v = vIdx >= 0 ? vehicles[vIdx] : null;
+                                const theme = getVehicleTheme(vIdx >= 0 ? vIdx : chipIdx);
+                                const label = getVehicleChipLabel(v, vIdx >= 0 ? vIdx : chipIdx);
+
+                                return (
+                                  <span
+                                    key={vId || chipIdx}
+                                    className={`inline-flex items-center gap-1 px-1.5 py-0 rounded text-[9px] font-bold border ${theme.badge} leading-tight`}
+                                    title={`${theme.name}: ${v?.katashiki || 'Vehicle'} (${v?.sfx || 'No SFX'})`}
+                                  >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
+                                    <span>{label}</span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+
+                            {/* Customer Description Input */}
+                            <div className="flex-1 min-w-[200px]">
+                              <input
+                                type="text"
+                                value={vg.description}
+                                onChange={(e) =>
+                                  handleUpdateDescription(group.option_code, vg.option_value, e.target.value)
+                                }
+                                className="w-full bg-slate-950 border border-slate-700/80 focus:border-rose-500 rounded px-2 py-0.5 text-xs text-slate-100 font-medium uppercase focus:outline-none transition-colors h-6"
+                                placeholder="e.g. VARIATION SPECIFICATION..."
+                              />
+                            </div>
+
+                            {/* Blank placeholder aligned with Option Type */}
+                            <div className="w-28 shrink-0 text-center text-[10px] text-slate-500 font-semibold">
+                              (Above)
+                            </div>
+
+                            {/* Highlight Checkbox */}
+                            <div className="w-14 shrink-0 flex items-center justify-center">
+                              <label
+                                className={`inline-flex items-center justify-center cursor-pointer select-none px-1.5 py-0.5 rounded border transition-all h-6 ${
+                                  vg.isHighlighted
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm'
+                                    : 'bg-slate-950 text-slate-500 border-slate-800 hover:border-slate-700'
+                                }`}
+                                title="Highlight on PDF"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={vg.isHighlighted}
+                                  onChange={(e) =>
+                                    handleToggleHighlight(group.option_code, vg.option_value, e.target.checked)
+                                  }
+                                  className="w-3.5 h-3.5 rounded border-amber-500 text-amber-500 focus:ring-amber-500 accent-amber-500 cursor-pointer"
+                                />
+                                <Sparkles
+                                  size={11}
+                                  className={`ml-1 ${vg.isHighlighted ? 'text-amber-400' : 'text-slate-600'}`}
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        ))}
 
                         {/* If any car lacks this option code, show subdued indicator */}
                         {group.missingVehicles.length > 0 && (
-                          <div className="rounded-xl p-2 bg-slate-950/50 border border-dashed border-slate-800/80 flex items-center gap-2 text-xs text-slate-500">
-                            <span className="font-semibold text-slate-400">Not Equipped On:</span>
-                            {group.missingVehicles.map((mv) => {
-                              const vIdx = vehicles.findIndex((v) => v.id === mv.id);
-                              const theme = VEHICLE_THEMES[vIdx % VEHICLE_THEMES.length];
+                          <div className="rounded px-2 py-0.5 bg-slate-950/50 border border-dashed border-slate-800/80 flex items-center gap-1.5 text-[10px] text-slate-500">
+                            <span className="font-semibold text-slate-400 text-[10px]">Not Equipped:</span>
+                            {(group.missingVehicles || []).map((mv, mvIdx) => {
+                              const vIdx = vehicles.findIndex((v) => String(v.id) === String(mv.id));
+                              const theme = getVehicleTheme(vIdx >= 0 ? vIdx : mvIdx);
+                              const label = getVehicleChipLabel(mv, vIdx >= 0 ? vIdx : mvIdx);
                               return (
                                 <span
-                                  key={mv.id}
-                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-900 border border-slate-800 text-slate-400"
+                                  key={mv.id || mvIdx}
+                                  className="inline-flex items-center gap-1 px-1.5 py-0 rounded text-[9px] font-medium bg-slate-900 border border-slate-800 text-slate-400"
                                 >
                                   <span className="w-1.5 h-1.5 rounded-full bg-slate-600" />
-                                  <span>{theme?.name || 'Car'}: {mv.katashiki}</span>
+                                  <span>{label}</span>
                                 </span>
                               );
                             })}
@@ -726,7 +842,7 @@ export default function VehicleComparisonModal({
             </div>
 
             {/* 5. Sticky Bottom Action Footer (Manual Save Only - NO Auto-Save) */}
-            <div className="px-5 py-3.5 border-t border-slate-800 bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+            <div className="px-4 py-2 border-t border-slate-800 bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-3">
                 <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-slate-300">
                   <input
@@ -739,11 +855,11 @@ export default function VehicleComparisonModal({
                 </label>
               </div>
 
-              <div className="flex items-center justify-end gap-3">
+              <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={handleAttemptClose}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors"
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors"
                 >
                   {hasDirtyChanges ? 'Discard Changes & Close' : 'Close'}
                 </button>
@@ -752,7 +868,7 @@ export default function VehicleComparisonModal({
                   type="button"
                   onClick={handleSaveAll}
                   disabled={!hasDirtyChanges || saveLoading}
-                  className={`px-5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-lg ${
+                  className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg ${
                     hasDirtyChanges
                       ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/50 cursor-pointer ring-2 ring-emerald-500/50 animate-pulse'
                       : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
@@ -763,10 +879,10 @@ export default function VehicleComparisonModal({
                       : 'No changes to save'
                   }
                 >
-                  <Save size={15} className={saveLoading ? 'animate-spin' : ''} />
+                  <Save size={14} className={saveLoading ? 'animate-spin' : ''} />
                   <span>
                     {saveLoading
-                      ? 'Saving to Database...'
+                      ? 'Saving...'
                       : hasDirtyChanges
                       ? `Save All Changes (${dirtyItemsMap.size})`
                       : 'No Changes to Save'}
