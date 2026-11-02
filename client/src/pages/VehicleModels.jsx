@@ -30,6 +30,7 @@ import {
   ChevronsRight
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import SearchableSelect from '../components/SearchableSelect';
 import VehicleComparisonModal from '../components/VehicleComparisonModal';
 
@@ -48,6 +49,7 @@ function getPageNumbers(current, total) {
 }
 
 export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen = false }) {
+  const { canEdit, canDelete } = useAuth();
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -293,7 +295,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         baseModel: selectedBaseModel,
         katashiki: selectedKatashiki,
         sfx: selectedSfx,
-        hasMaterialNo: onlyMaterialNo ? 'true' : '',
+        hasMaterialNo: !canEdit ? 'true' : (onlyMaterialNo ? 'true' : ''),
       });
       if (res.success) {
         setVehicles(res.data);
@@ -340,7 +342,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       }));
 
   // Filtered master list according to Material Code toggle (affects ALL cascading dropdowns)
-  const scopedMasterList = onlyMaterialNo
+  const scopedMasterList = (!canEdit || onlyMaterialNo)
     ? masterList.filter((v) => v.material_no && String(v.material_no).trim() !== '')
     : masterList;
 
@@ -661,7 +663,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
   // Filter vehicles: hide non-matching cars during comparison instead of greying them out!
   const displayVehicles = React.useMemo(() => {
-    let list = onlyMaterialNo
+    let list = (!canEdit || onlyMaterialNo)
       ? vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
       : vehicles;
 
@@ -725,40 +727,52 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-            {/* Material Code Only Toggle Button (Default Active) */}
-            <button
-              type="button"
-              onClick={(e) => {
-                if (handleBlockedFilterClick(e)) return;
-                setOnlyMaterialNo((prev) => !prev);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all border shadow-sm active:scale-95 ${
-                onlyMaterialNo
-                  ? 'bg-emerald-600 hover:bg-emerald-500 !text-white border-emerald-500 shadow-emerald-900/30'
-                  : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-400 border-slate-300 dark:border-slate-700'
-              } ${isComparisonActive ? 'opacity-60 cursor-not-allowed' : ''}`}
-              style={onlyMaterialNo ? { color: '#ffffff' } : {}}
-              title={
-                isComparisonActive
-                  ? 'While comparing, changing model or filters is not allowed. Clear comparison first.'
-                  : onlyMaterialNo
-                  ? 'Filter is ACTIVE: Showing ONLY vehicles with Material Code entered. Click to show all.'
-                  : 'Showing ALL vehicles. Click to show only vehicles with Material Code.'
-              }
-            >
+            {/* Material Code filter toggle: fixed active for sales, toggleable for admin/marketing */}
+            {!canEdit ? (
               <div
-                className={`w-2 h-2 rounded-full ${
-                  onlyMaterialNo ? 'bg-white animate-pulse' : 'bg-slate-400 dark:bg-slate-600'
-                }`}
-                style={onlyMaterialNo ? { backgroundColor: '#ffffff' } : {}}
-              />
-              <span style={onlyMaterialNo ? { color: '#ffffff' } : {}}>
-                Material Code:{' '}
-                <strong style={onlyMaterialNo ? { color: '#ffffff' } : {}}>
-                  {onlyMaterialNo ? 'Entered Only' : 'All Cars'}
-                </strong>
-              </span>
-            </button>
+                className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 shadow-sm"
+                title="Sales View: Showing only vehicle models with an assigned Material Code."
+              >
+                <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>
+                  Material Code: <strong className="text-white">Assigned Only</strong>
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  if (handleBlockedFilterClick(e)) return;
+                  setOnlyMaterialNo((prev) => !prev);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all border shadow-sm active:scale-95 ${
+                  onlyMaterialNo
+                    ? 'bg-emerald-600 hover:bg-emerald-500 !text-white border-emerald-500 shadow-emerald-900/30'
+                    : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                } ${isComparisonActive ? 'opacity-60 cursor-not-allowed' : ''}`}
+                style={onlyMaterialNo ? { color: '#ffffff' } : {}}
+                title={
+                  isComparisonActive
+                    ? 'While comparing, changing model or filters is not allowed. Clear comparison first.'
+                    : onlyMaterialNo
+                    ? 'Filter is ACTIVE: Showing ONLY vehicles with Material Code entered. Click to show all.'
+                    : 'Showing ALL vehicles. Click to show only vehicles with Material Code.'
+                }
+              >
+                <div
+                  className={`w-2 h-2 rounded-full ${
+                    onlyMaterialNo ? 'bg-white animate-pulse' : 'bg-slate-400 dark:bg-slate-600'
+                  }`}
+                  style={onlyMaterialNo ? { backgroundColor: '#ffffff' } : {}}
+                />
+                <span style={onlyMaterialNo ? { color: '#ffffff' } : {}}>
+                  Material Code:{' '}
+                  <strong style={onlyMaterialNo ? { color: '#ffffff' } : {}}>
+                    {onlyMaterialNo ? 'Entered Only' : 'All Cars'}
+                  </strong>
+                </span>
+              </button>
+            )}
 
             {/* Compare & Batch Edit Button (if 2+ vehicles selected) */}
             {selectedVehicleIds.length >= 2 && (
@@ -1093,10 +1107,11 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                           <input
                             type="text"
                             value={v.material_no || ''}
-                            onChange={(e) => handleRowChange(v.id, 'material_no', e.target.value)}
-                            onBlur={() => v.isDirty && handleSaveCarDetails(v)}
-                            placeholder="e.g. MAT-10294"
-                            className="w-full bg-slate-950/90 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-mono font-medium shadow-inner"
+                            readOnly={!canEdit}
+                            onChange={(e) => canEdit && handleRowChange(v.id, 'material_no', e.target.value)}
+                            onBlur={() => canEdit && v.isDirty && handleSaveCarDetails(v)}
+                            placeholder={canEdit ? 'e.g. MAT-10294' : '—'}
+                            className={`w-full bg-slate-950/90 border ${canEdit ? 'border-slate-700 focus:border-amber-500' : 'border-slate-800/60 cursor-default opacity-80'} rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-mono font-medium shadow-inner`}
                           />
                         </div>
                       </td>
@@ -1107,10 +1122,11 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                           <input
                             type="text"
                             value={v.car_name || ''}
-                            onChange={(e) => handleRowChange(v.id, 'car_name', e.target.value)}
-                            onBlur={() => v.isDirty && handleSaveCarDetails(v)}
-                            placeholder="e.g. Hilux 4.0L V6 4x4 GR-Sport"
-                            className="w-full bg-slate-950/90 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-medium shadow-inner"
+                            readOnly={!canEdit}
+                            onChange={(e) => canEdit && handleRowChange(v.id, 'car_name', e.target.value)}
+                            onBlur={() => canEdit && v.isDirty && handleSaveCarDetails(v)}
+                            placeholder={canEdit ? 'e.g. Hilux 4.0L V6 4x4 GR-Sport' : '—'}
+                            className={`w-full bg-slate-950/90 border ${canEdit ? 'border-slate-700 focus:border-amber-500' : 'border-slate-800/60 cursor-default opacity-80'} rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-medium shadow-inner`}
                           />
                         </div>
                       </td>
@@ -1121,10 +1137,11 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                           <textarea
                             rows={2}
                             value={v.car_description || ''}
-                            onChange={(e) => handleRowChange(v.id, 'car_description', e.target.value)}
-                            onBlur={() => v.isDirty && handleSaveCarDetails(v)}
-                            placeholder="e.g. Premium dual-cab 4x4 pickup engineered for extreme reliability and executive luxury..."
-                            className="w-full bg-slate-950/90 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none transition-colors  overflow-hidden shadow-inner"
+                            readOnly={!canEdit}
+                            onChange={(e) => canEdit && handleRowChange(v.id, 'car_description', e.target.value)}
+                            onBlur={() => canEdit && v.isDirty && handleSaveCarDetails(v)}
+                            placeholder={canEdit ? 'e.g. Premium dual-cab 4x4 pickup engineered for extreme reliability and executive luxury...' : '—'}
+                            className={`w-full bg-slate-950/90 border ${canEdit ? 'border-slate-700 focus:border-amber-500' : 'border-slate-800/60 cursor-default opacity-80'} rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none transition-colors overflow-hidden shadow-inner`}
                           />
                         </div>
                       </td>
@@ -1152,20 +1169,27 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
                       {/* Colour Renders */}
                       <td className="py-3 px-3">
-                        <button
-                          onClick={() => onSelectVehicle(v, 'color-images')}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold transition-all"
-                        >
-                          <Palette size={12} className="text-amber-400" />
-                          <span>{v.colors_count} {v.colors_count === 1 ? 'Color' : 'Colors'}</span>
-                        </button>
+                        {canEdit ? (
+                          <button
+                            onClick={() => onSelectVehicle(v, 'color-images')}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold transition-all"
+                          >
+                            <Palette size={12} className="text-amber-400" />
+                            <span>{v.colors_count} {v.colors_count === 1 ? 'Color' : 'Colors'}</span>
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800/40 text-slate-400 border border-slate-800 text-[11px] font-medium cursor-default">
+                            <Palette size={12} className="text-slate-500" />
+                            <span>{v.colors_count} {v.colors_count === 1 ? 'Color' : 'Colors'}</span>
+                          </span>
+                        )}
                       </td>
 
                       {/* Actions */}
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           {/* Save Button for Row edits */}
-                          {v.isDirty && (
+                          {canEdit && v.isDirty && (
                             <button
                               onClick={() => handleSaveCarDetails(v)}
                               disabled={isSaving}
@@ -1203,21 +1227,25 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                             <FileText size={13} />
                           </button>
 
-                          <button
-                            onClick={() => handleOpenEdit(v)}
-                            title="Edit Vehicle Metadata"
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
-                          >
-                            <Edit2 size={13} />
-                          </button>
+                          {canEdit && (
+                            <button
+                              onClick={() => handleOpenEdit(v)}
+                              title="Edit Vehicle Metadata"
+                              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                            >
+                              <Edit2 size={13} />
+                            </button>
+                          )}
 
-                          <button
-                            onClick={() => setDeletingId(v.id)}
-                            title="Delete Vehicle"
-                            className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition-colors"
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                          {canDelete && (
+                            <button
+                              onClick={() => setDeletingId(v.id)}
+                              title="Delete Vehicle"
+                              className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/20 transition-colors"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1468,7 +1496,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       )}
 
       {/* Delete Confirmation Modal */}
-      {deletingId && typeof document !== 'undefined' && createPortal(
+      {canDelete && deletingId && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
             <h3 className="text-base font-bold text-white flex items-center gap-2">

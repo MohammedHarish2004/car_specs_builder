@@ -16,10 +16,12 @@ import {
   Tag
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 const OPTION_TYPES = ['Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A'];
 
 export default function SpecDictionary({ showToast, isFullScreen = false }) {
+  const { canEdit, canDelete } = useAuth();
   const [items, setItems] = useState([]);
   const [originalItems, setOriginalItems] = useState([]);
   const [stats, setStats] = useState({ total: 0, exterior: 0, interior: 0, safety: 0, audio: 0, technical: 0, na: 0 });
@@ -413,24 +415,33 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition-all shadow-md shadow-purple-900/30 flex items-center gap-1.5 active:scale-95"
-            >
-              <PlusCircle size={14} />
-              <span>Add New Rule</span>
-            </button>
+            {canEdit && (
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition-all shadow-md shadow-purple-900/30 flex items-center gap-1.5 active:scale-95"
+              >
+                <PlusCircle size={14} />
+                <span>Add New Rule</span>
+              </button>
+            )}
 
-            <button
-              onClick={handleSyncToVehicles}
-              disabled={syncing}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50"
-              title="Apply dictionary descriptions to all matching vehicle specs in the database"
-            >
-              <RefreshCw size={13} className={syncing ? 'animate-spin text-purple-400' : 'text-slate-400'} />
-              <span>{syncing ? 'Syncing...' : 'Sync to Vehicles'}</span>
-            </button>
+            {canEdit && (
+              <button
+                onClick={handleSyncToVehicles}
+                disabled={syncing}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-50"
+                title="Apply dictionary descriptions to all matching vehicle specs in the database"
+              >
+                <RefreshCw size={13} className={syncing ? 'animate-spin text-purple-400' : 'text-slate-400'} />
+                <span>{syncing ? 'Syncing...' : 'Sync to Vehicles'}</span>
+              </button>
+            )}
 
+            {!canEdit && (
+              <span className="text-xs font-bold text-slate-400 bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700">
+                Sales View (Read Only)
+              </span>
+            )}
           </div>
         </div>
 
@@ -526,7 +537,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {selectedIds.size > 0 && (
+            {canDelete && selectedIds.size > 0 && (
               <div className="flex items-center gap-2 animate-in fade-in zoom-in-95">
                 <button
                   onClick={() => setShowBulkDeleteModal(true)}
@@ -564,18 +575,20 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           <table className="w-full min-w-[850px] text-left text-xs">
             <thead className="bg-slate-900/90 text-slate-400 text-[11px] uppercase tracking-wider sticky top-0 z-10 border-b border-slate-800">
               <tr>
-                <th className="py-3 px-3 w-10 text-center shrink-0">
-                  <input
-                    type="checkbox"
-                    checked={items.length > 0 && selectedIds.size === items.length}
-                    ref={(el) => {
-                      if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < items.length;
-                    }}
-                    onChange={toggleSelectAll}
-                    title={selectedIds.size === items.length ? "Deselect All" : "Select All"}
-                    className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500 accent-purple-600 cursor-pointer"
-                  />
-                </th>
+                {canDelete && (
+                  <th className="py-3 px-3 w-10 text-center shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={items.length > 0 && selectedIds.size === items.length}
+                      ref={(el) => {
+                        if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < items.length;
+                      }}
+                      onChange={toggleSelectAll}
+                      title={selectedIds.size === items.length ? "Deselect All" : "Select All"}
+                      className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500 accent-purple-600 cursor-pointer"
+                    />
+                  </th>
+                )}
                 <th className="py-3 px-3 w-12 text-center shrink-0">Sr #</th>
                 <th className="py-3 px-4 w-44 min-w-[140px] text-emerald-400">Option Code</th>
                 <th className="py-3 px-4 w-48 min-w-[160px] max-w-[220px] text-slate-200">Option Value</th>
@@ -615,14 +628,16 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                           : 'hover:bg-slate-800/30'
                       }`}
                     >
-                      <td className="py-2.5 px-3 text-center shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.has(item.id)}
-                          onChange={() => toggleSelectItem(item.id)}
-                          className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500 accent-purple-600 cursor-pointer"
-                        />
-                      </td>
+                      {canDelete && (
+                        <td className="py-2.5 px-3 text-center shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.has(item.id)}
+                            onChange={() => toggleSelectItem(item.id)}
+                            className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-purple-600 focus:ring-purple-500 accent-purple-600 cursor-pointer"
+                          />
+                        </td>
+                      )}
                       <td className="py-2.5 px-3 text-center text-slate-400 font-mono text-[11px] shrink-0">
                         <div className="flex items-center justify-center gap-1.5">
                           {isActive && (
@@ -649,11 +664,14 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                           }}
                           type="text"
                           value={item.customer_description || ''}
+                          readOnly={!canEdit}
                           onFocus={() => setActiveItemIndex(idx)}
                           onKeyDown={(e) => handleDictionaryInputKeyDown(e, idx)}
-                          onChange={(e) => handleDescriptionChange(idx, e.target.value.toUpperCase())}
+                          onChange={(e) => canEdit && handleDescriptionChange(idx, e.target.value.toUpperCase())}
                           className={`w-full bg-slate-900 border rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none font-medium uppercase transition-all ${
-                            isActive
+                            !canEdit
+                              ? 'border-slate-800 cursor-default opacity-85'
+                              : isActive
                               ? 'border-purple-500 ring-1 ring-purple-500/40 bg-slate-900/90'
                               : 'border-slate-700/80 focus:border-purple-500'
                           }`}
@@ -662,6 +680,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                       <td className="py-2.5 px-4 w-36 min-w-[135px] shrink-0">
                         <select
                           value={item.option_type || 'N/A'}
+                          disabled={!canEdit}
                           onFocus={() => setActiveItemIndex(idx)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
@@ -669,8 +688,8 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                               focusDictionaryRow(idx + 1);
                             }
                           }}
-                          onChange={(e) => handleTypeChange(idx, e.target.value)}
-                          className={`w-full min-w-[120px] border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none transition-colors ${
+                          onChange={(e) => canEdit && handleTypeChange(idx, e.target.value)}
+                          className={`w-full min-w-[120px] border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none transition-colors ${!canEdit ? 'cursor-default opacity-85 ' : ''}${
                             item.option_type === 'Exterior'
                               ? 'bg-blue-500/10 text-blue-300 border-blue-500/30'
                               : item.option_type === 'Interior'
@@ -691,7 +710,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                       </td>
                     <td className="py-2.5 px-3 text-center shrink-0">
                       <div className="flex items-center justify-center gap-1.5">
-                        {item._isDirty && (
+                        {canEdit && item._isDirty && (
                           <button
                             onClick={() => handleSaveItem(idx)}
                             title="Save Changes"
@@ -700,13 +719,18 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                             <Save size={13} />
                           </button>
                         )}
-                        <button
-                          onClick={() => handleDeleteItem(item.id, item.option_code, item.option_value)}
-                          title="Delete Rule"
-                          className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {canDelete && (
+                          <button
+                            onClick={() => handleDeleteItem(item.id, item.option_code, item.option_value)}
+                            title="Delete Rule"
+                            className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                        {!canEdit && !canDelete && (
+                          <span className="text-slate-600 text-xs">—</span>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -827,7 +851,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
       )}
 
       {/* Bulk Delete Selected Modal */}
-      {showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
+      {canDelete && showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/30 space-y-4 animate-in zoom-in-95">
             <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
@@ -870,7 +894,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
       )}
 
       {/* Delete All Modal */}
-      {showDeleteAllModal && typeof document !== 'undefined' && createPortal(
+      {canDelete && showDeleteAllModal && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/50 space-y-4 animate-in zoom-in-95">
             <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">

@@ -24,16 +24,26 @@ import {
   Info
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import SearchableSelect from '../components/SearchableSelect';
 
-
-export default function VehicleColorImages({ selectedVehicle, showToast, onNavigate, isFullScreen = false }) {
+export default function VehicleColorImages({ selectedVehicle, showToast, onNavigate, onSelectVehicle, isFullScreen = false }) {
+  const { canEdit, canDelete } = useAuth();
   const [vehicles, setVehicles] = useState([]);
   const [currentVehicleId, setCurrentVehicleId] = useState(selectedVehicle ? selectedVehicle.id : null);
   const [currentVehicle, setCurrentVehicle] = useState(selectedVehicle || null);
   const [colors, setColors] = useState([]);
   const [selectedColorId, setSelectedColorId] = useState(null);
   const [loading, setLoading] = useState(false);
+
+  // Navigate to PDF Generator with current vehicle pre-selected
+  const handleGoToPdf = () => {
+    if (onSelectVehicle && currentVehicle) {
+      onSelectVehicle(currentVehicle, 'pdf-generator');
+    } else if (onNavigate) {
+      onNavigate('pdf-generator');
+    }
+  };
   const [reordering, setReordering] = useState(false);
 
   // Add Color Modal State
@@ -406,11 +416,11 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {onNavigate && (
+            {(onNavigate || onSelectVehicle) && (
               <button
-                onClick={() => onNavigate('pdf-generator')}
+                onClick={handleGoToPdf}
                 className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 hover:border-emerald-500/50 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm"
-                title="Preview in PDF Generator"
+                title="Open this model in PDF Generator"
               >
                 <FileText size={14} className="text-emerald-400" />
                 <span>PDF Generator</span>
@@ -437,11 +447,39 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                   const sfxTag = v.sfx
                     ? ` [SFX: ${v.sfx}${v.material_no ? ` - ${v.material_no}` : ''}]`
                     : (v.material_no ? ` [MAT: ${v.material_no}]` : '');
+                  const colorCount = v.colors_count ?? v.color_count ?? 0;
+                  const colorText = `${colorCount} ${colorCount === 1 ? 'Color' : 'Colors'}`;
+                  const carNameText = v.car_name ? ` — ${v.car_name}` : '';
                   return {
                     value: v.id,
-                    label: v.car_name ? `${v.katashiki}${sfxTag} — ${v.car_name}` : `${v.katashiki}${sfxTag}`,
+                    label: `${v.katashiki}${sfxTag}${carNameText} | ${colorText}`,
+                    katashiki: v.katashiki,
+                    sfxTag,
+                    carName: v.car_name,
+                    colorCount,
+                    colorText,
                   };
                 })}
+                formatOptionLabel={(opt) => (
+                  <div className="flex items-center justify-between w-full gap-2 py-0.5">
+                    <div className="flex items-center gap-1.5 truncate">
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">{opt.katashiki}</span>
+                      {opt.sfxTag && (
+                        <span className="text-amber-600 dark:text-amber-400 font-mono text-[11px] font-semibold">{opt.sfxTag}</span>
+                      )}
+                      {opt.carName && (
+                        <span className="text-slate-600 dark:text-slate-300 text-xs truncate">— {opt.carName}</span>
+                      )}
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold font-mono shrink-0 ${
+                      opt.colorCount > 0
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
+                    }`}>
+                      {opt.colorText}
+                    </span>
+                  </div>
+                )}
                 value={currentVehicleId || ''}
                 onChange={(val) => handleSelectVehicle(val)}
                 placeholder="-- Select Vehicle Model --"
@@ -496,26 +534,30 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
 
               {activeColor && (
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      setEditingColor(activeColor);
-                      setEditColorName(activeColor.color_name);
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors"
-                    title="Rename this colour"
-                  >
-                    <Edit2 size={12} className="text-slate-400" />
-                    <span>Rename</span>
-                  </button>
+                  {canEdit && (
+                    <button
+                      onClick={() => {
+                        setEditingColor(activeColor);
+                        setEditColorName(activeColor.color_name);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1 transition-colors"
+                      title="Rename this colour"
+                    >
+                      <Edit2 size={12} className="text-slate-400" />
+                      <span>Rename</span>
+                    </button>
+                  )}
 
-                  <button
-                    onClick={() => handleDeleteColor(activeColor.id, activeColor.color_name)}
-                    className="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-xs font-semibold flex items-center gap-1 transition-colors"
-                    title="Delete colour and all images"
-                  >
-                    <Trash2 size={12} />
-                    <span>Delete Colour</span>
-                  </button>
+                  {canDelete && (
+                    <button
+                      onClick={() => handleDeleteColor(activeColor.id, activeColor.color_name)}
+                      className="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 text-xs font-semibold flex items-center gap-1 transition-colors"
+                      title="Delete colour and all images"
+                    >
+                      <Trash2 size={12} />
+                      <span>Delete Colour</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -544,23 +586,27 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                       </option>
                     ))
                   )}
-                  <option value="__create_new__" className="text-amber-400 font-bold bg-slate-900">
-                    + Add New Colour Name...
-                  </option>
+                  {canEdit && (
+                    <option value="__create_new__" className="text-amber-400 font-bold bg-slate-900">
+                      + Add New Colour Name...
+                    </option>
+                  )}
                 </select>
               </div>
 
-              <button
-                onClick={() => {
-                  setNewColorName('');
-                  setShowAddColorModal(true);
-                }}
-                className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 !text-white text-xs font-bold transition-all shadow-md shadow-amber-900/30 flex items-center justify-center gap-2 shrink-0 active:scale-95"
-                style={{ color: '#ffffff' }}
-              >
-                <Plus size={15} style={{ color: '#ffffff' }} />
-                <span style={{ color: '#ffffff' }}>Add Colour Creation</span>
-              </button>
+              {canEdit && (
+                <button
+                  onClick={() => {
+                    setNewColorName('');
+                    setShowAddColorModal(true);
+                  }}
+                  className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 !text-white text-xs font-bold transition-all shadow-md shadow-amber-900/30 flex items-center justify-center gap-2 shrink-0 active:scale-95"
+                  style={{ color: '#ffffff' }}
+                >
+                  <Plus size={15} style={{ color: '#ffffff' }} />
+                  <span style={{ color: '#ffffff' }}>Add Colour Creation</span>
+                </button>
+              )}
             </div>
 
             {/* All Created Colours Pills for Quick Navigation */}
@@ -616,41 +662,46 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-md shadow-amber-900/30 flex items-center gap-1.5"
-                  >
-                    <Upload size={13} />
-                    <span>Choose Images to Upload</span>
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    multiple
-                    accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                    onChange={handleFilesSelected}
-                    className="hidden"
-                  />
+                  {canEdit && (
+                    <>
+                      <button
+                        onClick={() => fileInputRef.current?.click()}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-md shadow-amber-900/30 flex items-center gap-1.5"
+                      >
+                        <Upload size={13} />
+                        <span>Choose Images to Upload</span>
+                      </button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                        onChange={handleFilesSelected}
+                        className="hidden"
+                      />
+                    </>
+                  )}
                 </div>
               </div>
 
               {/* Direct Drag & Drop / Pending Upload Area */}
-              <div className="space-y-3">
-                <div
-                  onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-slate-700 hover:border-amber-500/60 rounded-2xl p-6 text-center cursor-pointer transition-all bg-slate-950/40 hover:bg-slate-950/70 group"
-                >
-                  <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
-                    <ImageIcon size={22} />
+              {canEdit && (
+                <div className="space-y-3">
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="border-2 border-dashed border-slate-700 hover:border-amber-500/60 rounded-2xl p-6 text-center cursor-pointer transition-all bg-slate-950/40 hover:bg-slate-950/70 group"
+                  >
+                    <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto mb-2 group-hover:scale-110 transition-transform">
+                      <ImageIcon size={22} />
+                    </div>
+                    <p className="text-xs font-bold text-slate-200">
+                      Click here or Drag & Drop multiple angle photos for{' '}
+                      <strong className="text-amber-400">"{activeColor.color_name}"</strong>
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Upload multiple images (e.g. Front 3/4, Side Profile, Rear 3/4). Supported: PNG, JPEG, WebP.
+                    </p>
                   </div>
-                  <p className="text-xs font-bold text-slate-200">
-                    Click here or Drag & Drop multiple angle photos for{' '}
-                    <strong className="text-amber-400">"{activeColor.color_name}"</strong>
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Upload multiple images (e.g. Front 3/4, Side Profile, Rear 3/4). Supported: PNG, JPEG, WebP.
-                  </p>
-                </div>
 
                 {/* Staged Images Ready for Upload */}
                 {directUploadPreviews.length > 0 && (
@@ -726,8 +777,9 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                   </div>
                 )}
               </div>
+            )}
 
-              {/* Uploaded Gallery Grid */}
+            {/* Uploaded Gallery Grid */}
               <div className="space-y-3 pt-2">
                 <div className="flex items-center justify-between">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -790,7 +842,9 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                             e.preventDefault();
                             handleDrop(draggedIndex, idx);
                           }}
-                          className={`glass-panel rounded-2xl border overflow-hidden flex flex-col group transition-all duration-200 shadow-lg cursor-grab active:cursor-grabbing select-none ${
+                          className={`glass-panel rounded-2xl border overflow-hidden flex flex-col group transition-all duration-200 shadow-lg ${
+                            canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'
+                          } select-none ${
                             isDragging
                               ? 'opacity-40 scale-95 border-amber-500/60 shadow-amber-500/10'
                               : isDragOver
@@ -801,12 +855,14 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                           {/* Header: Drag Grip, Priority Badge & Delete */}
                           <div className="p-2.5 flex items-center justify-between border-b border-slate-800/80 bg-slate-950/60">
                             <div className="flex items-center gap-1.5">
-                              <span
-                                className="text-slate-500 group-hover:text-amber-400 transition-colors"
-                                title="Drag to reorder"
-                              >
-                                <GripVertical size={14} />
-                              </span>
+                              {canEdit && (
+                                <span
+                                  className="text-slate-500 group-hover:text-amber-400 transition-colors"
+                                  title="Drag to reorder"
+                                >
+                                  <GripVertical size={14} />
+                                </span>
+                              )}
                               <span
                                 className={`px-2 py-0.5 rounded-lg text-xs font-mono font-bold border ${
                                   idx === 0
@@ -818,16 +874,18 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                               </span>
                             </div>
 
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleDeleteImage(img.id);
-                              }}
-                              title="Delete Image"
-                              className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            {canDelete && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteImage(img.id);
+                                }}
+                                title="Delete Image"
+                                className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
                           </div>
 
                         {/* Image Preview Container */}
@@ -920,9 +978,9 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
               </p>
             </div>
 
-            {onNavigate && (
+            {(onNavigate || onSelectVehicle) && (
               <button
-                onClick={() => onNavigate('pdf-generator')}
+                onClick={handleGoToPdf}
                 className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-emerald-600 text-slate-200 hover:text-white border border-slate-700 hover:border-emerald-500 text-xs font-bold flex items-center gap-2 transition-all shrink-0"
               >
                 <FileText size={14} />

@@ -4,8 +4,12 @@ import fs from 'fs';
 import { getDatabase } from '../db/database.js';
 import { config } from '../config.js';
 import { generateVehicleSpecPdf } from '../services/pdfService.js';
+import { authenticateToken } from '../middleware/auth.js';
 
 const router = express.Router();
+
+// Require authentication for PDF generation and vehicle viewing
+router.use(authenticateToken);
 
 /**
  * GET /api/pdf/vehicles
@@ -151,7 +155,7 @@ router.get('/download/:filename', (req, res) => {
       // ignore
     }
     const filename = path.basename(rawFilename);
-    const filePath = path.join(config.PDF_OUTPUT_DIR, filename);
+    const filePath = path.join(config.UPLOADS_DIR, filename);
 
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ success: false, error: 'PDF file not found or has been deleted' });
@@ -180,7 +184,7 @@ router.get('/preview/:filename', (req, res) => {
       // ignore
     }
     const filename = path.basename(rawFilename);
-    const filePath = path.join(config.PDF_OUTPUT_DIR, filename);
+    const filePath = path.join(config.UPLOADS_DIR, filename);
 
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ success: false, error: 'PDF file not found' });

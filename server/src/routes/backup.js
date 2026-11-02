@@ -4,8 +4,13 @@ import path from 'path';
 import archiver from 'archiver';
 import { getDatabase } from '../db/database.js';
 import { config } from '../config.js';
+import { authenticateToken, requireWrite } from '../middleware/auth.js';
 
 const router = Router();
+
+// System settings, optimization and backups require Write (Admin & Marketing) authentication
+router.use(authenticateToken);
+router.use(requireWrite);
 
 // GET /api/backup/stats - System and storage stats
 router.get('/stats', (req, res) => {
@@ -120,9 +125,16 @@ router.get('/download', (req, res) => {
       archive.file(config.DB_PATH, { name: 'data/car_spec.sqlite' });
     }
 
-    // 2. Add Uploaded color images and assets
-    if (fs.existsSync(config.COLOR_IMAGES_DIR)) {
-      archive.directory(config.COLOR_IMAGES_DIR, 'uploads/colors');
+    // 2. Add Uploaded car images and assets directly into uploads/
+    if (fs.existsSync(config.UPLOADS_DIR)) {
+      const uploadFiles = fs.readdirSync(config.UPLOADS_DIR);
+      for (const file of uploadFiles) {
+        const fullPath = path.join(config.UPLOADS_DIR, file);
+        const stat = fs.statSync(fullPath);
+        if (stat.isFile() && !file.startsWith('.')) {
+          archive.file(fullPath, { name: `uploads/${file}` });
+        }
+      }
     }
 
     archive.finalize();

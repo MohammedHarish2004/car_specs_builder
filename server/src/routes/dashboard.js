@@ -1,7 +1,10 @@
 import { Router } from 'express';
 import { getDatabase } from '../db/database.js';
+import { authenticateToken } from '../middleware/auth.js';
 
 const router = Router();
+
+router.use(authenticateToken);
 
 router.get('/stats', (req, res) => {
   try {
@@ -10,7 +13,12 @@ router.get('/stats', (req, res) => {
     const vehicleCount = db.prepare('SELECT COUNT(*) as count FROM vehicle_models').get().count;
     const specCount = db.prepare('SELECT COUNT(*) as count FROM model_specifications').get().count;
     const dictCount = db.prepare('SELECT COUNT(*) as count FROM specification_dictionary').get().count;
-    const colorCount = db.prepare('SELECT COUNT(*) as count FROM vehicle_color_variants').get().count;
+    let colorCount = 0;
+    try {
+      colorCount = db.prepare('SELECT COUNT(*) as count FROM vehicle_color_images').get().count;
+    } catch (e) {
+      colorCount = 0;
+    }
 
     res.json({
       success: true,

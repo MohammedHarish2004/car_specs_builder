@@ -14,7 +14,11 @@ import {
   ChevronRight
 } from 'lucide-react';
 
+import { useAuth } from '../context/AuthContext';
+
 export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate, onRefresh, isFullScreen = false }) {
+  const { canEdit } = useAuth();
+
   const statCards = [
     {
       title: 'Vehicle Models',
@@ -46,7 +50,7 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
       subtext: 'Ordered paint renders',
       icon: Palette,
       color: 'from-amber-500/20 to-orange-500/10 text-amber-400 border-amber-500/30',
-      actionTab: 'color-images',
+      actionTab: canEdit ? 'color-images' : 'vehicles',
     },
   ];
 
@@ -67,14 +71,16 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
             manage persistent vehicle colour images with custom order, and generate customer specification PDFs.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
-            <button
-              onClick={() => onNavigate('excel-import')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold transition-all shadow-md shadow-emerald-900/30 active:scale-95"
-              style={{ color: '#ffffff' }}
-            >
-              <FileSpreadsheet size={15} style={{ color: '#ffffff' }} />
-              <span style={{ color: '#ffffff' }}>Import Technical Excel</span>
-            </button>
+            {canEdit && (
+              <button
+                onClick={() => onNavigate('excel-import')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold transition-all shadow-md shadow-emerald-900/30 active:scale-95"
+                style={{ color: '#ffffff' }}
+              >
+                <FileSpreadsheet size={15} style={{ color: '#ffffff' }} />
+                <span style={{ color: '#ffffff' }}>Import Technical Excel</span>
+              </button>
+            )}
             <button
               onClick={() => onNavigate('pdf-generator')}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-bold transition-all shadow-sm active:scale-95"
@@ -119,49 +125,94 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
 
       {/* Two Column Layout: Excel Importer & Spec Sheet Generator */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Excel Technical Spec Importer Quick Launch */}
-        <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet size={17} className="text-emerald-400" />
-                <h3 className="text-sm font-bold text-white">Technical Excel Importer</h3>
+        {/* Left Quick Launch Card: Excel Importer for Admin/Marketing, Vehicle Models Catalog for Sales */}
+        {canEdit ? (
+          <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+                <div className="flex items-center gap-2">
+                  <FileSpreadsheet size={17} className="text-emerald-400" />
+                  <h3 className="text-sm font-bold text-white">Technical Excel Importer</h3>
+                </div>
+                <button
+                  onClick={() => onNavigate('excel-import')}
+                  className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1"
+                >
+                  Import Matrix <ChevronRight size={13} />
+                </button>
               </div>
+
+              <div className="mt-4 space-y-3">
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Upload and process multi-variant Toyota specification spreadsheets. All options are automatically reconciled via composite matching keys.
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
+                  <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+                    <div className="font-semibold text-emerald-300">Matrix Auto-Detection</div>
+                    <div className="text-[10px] text-slate-400">IMV3 horizontal variant mapping</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+                    <div className="font-semibold text-emerald-300">Uppercase Description</div>
+                    <div className="text-[10px] text-slate-400">Standardized customer labels</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-800 mt-4">
               <button
                 onClick={() => onNavigate('excel-import')}
-                className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs transition-all shadow-lg shadow-emerald-900/30 flex items-center justify-center gap-2"
               >
-                Import Matrix <ChevronRight size={13} />
+                <FileSpreadsheet size={14} />
+                Upload Technical Excel File
               </button>
             </div>
-
-            <div className="mt-4 space-y-3">
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Upload and process multi-variant Toyota specification spreadsheets. All options are automatically reconciled via composite matching keys.
-              </p>
-              <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
-                <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                  <div className="font-semibold text-emerald-300">Matrix Auto-Detection</div>
-                  <div className="text-[10px] text-slate-400">IMV3 horizontal variant mapping</div>
+          </div>
+        ) : (
+          <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between pb-4 border-b border-slate-800">
+                <div className="flex items-center gap-2">
+                  <Car size={17} className="text-emerald-400" />
+                  <h3 className="text-sm font-bold text-white">Vehicle Models & Specs</h3>
                 </div>
-                <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                  <div className="font-semibold text-emerald-300">Uppercase Description</div>
-                  <div className="text-[10px] text-slate-400">Standardized customer labels</div>
+                <button
+                  onClick={() => onNavigate('vehicles')}
+                  className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold flex items-center gap-1"
+                >
+                  View Models <ChevronRight size={13} />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Browse complete Toyota vehicle catalog, compare trim variations side-by-side, and inspect full customer specification packages.
+                </p>
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
+                  <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+                    <div className="font-semibold text-emerald-300">Trim Comparison</div>
+                    <div className="text-[10px] text-slate-400">Side-by-side matrix diffs</div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
+                    <div className="font-semibold text-emerald-300">Model Specifications</div>
+                    <div className="text-[10px] text-slate-400">Verified option codes</div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="pt-4 border-t border-slate-800 mt-4">
-            <button
-              onClick={() => onNavigate('excel-import')}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs transition-all shadow-lg shadow-emerald-900/30 flex items-center justify-center gap-2"
-            >
-              <FileSpreadsheet size={14} />
-              Upload Technical Excel File
-            </button>
+            <div className="pt-4 border-t border-slate-800 mt-4">
+              <button
+                onClick={() => onNavigate('vehicles')}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs transition-all shadow-lg shadow-emerald-900/30 flex items-center justify-center gap-2"
+              >
+                <Car size={14} />
+                Explore Vehicle Catalog
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Automotive Spec Sheet Generator Quick Launch */}
         <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between">

@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { getDatabase } from '../db/database.js';
+import { authenticateToken, requireWrite, requireDelete } from '../middleware/auth.js';
 
 const router = Router();
+
+// Protect all dictionary endpoints with authentication
+router.use(authenticateToken);
 
 // 1. Get dictionary filter options
 router.get('/filters', (req, res) => {
@@ -69,7 +73,7 @@ router.get('/', (req, res) => {
 });
 
 // 3. Create or upsert a dictionary rule (by option_code + option_value)
-router.post('/', (req, res) => {
+router.post('/', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { option_code, option_value, customer_description, option_type = 'N/A', is_highlighted = 0 } = req.body;
@@ -116,7 +120,7 @@ router.post('/', (req, res) => {
 });
 
 // 4. Update an existing dictionary rule by ID
-router.put('/:id', (req, res) => {
+router.put('/:id', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { id } = req.params;
@@ -150,7 +154,7 @@ router.put('/:id', (req, res) => {
 });
 
 // 5. Bulk delete multiple dictionary rules
-router.delete('/bulk', (req, res) => {
+router.delete('/bulk', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const { ids } = req.body;
@@ -174,7 +178,7 @@ router.delete('/bulk', (req, res) => {
 });
 
 // 6. Delete all dictionary rules
-router.delete('/all', (req, res) => {
+router.delete('/all', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const info = db.prepare('DELETE FROM specification_dictionary').run();
@@ -190,7 +194,7 @@ router.delete('/all', (req, res) => {
 });
 
 // 7. Delete a dictionary rule by ID
-router.delete('/:id', (req, res) => {
+router.delete('/:id', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const { id } = req.params;
@@ -212,7 +216,7 @@ router.delete('/:id', (req, res) => {
 });
 
 // 6. Propagate dictionary descriptions and types to all matching vehicles in model_specifications
-router.post('/sync-to-specifications', (req, res) => {
+router.post('/sync-to-specifications', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
 

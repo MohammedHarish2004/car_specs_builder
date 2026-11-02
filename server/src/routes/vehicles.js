@@ -3,8 +3,12 @@ import fs from 'fs';
 import path from 'path';
 import { getDatabase } from '../db/database.js';
 import { config } from '../config.js';
+import { authenticateToken, requireWrite, requireDelete } from '../middleware/auth.js';
 
 const router = Router();
+
+// Protect all vehicle endpoints with authentication
+router.use(authenticateToken);
 
 // GET all vehicle models with specs and color count
 router.get('/', (req, res) => {
@@ -31,7 +35,9 @@ router.get('/', (req, res) => {
     `;
     const params = [];
 
-    if (hasMaterialNo === 'true' || hasMaterialNo === '1') {
+    const isSales = req.user && req.user.role === 'sales';
+
+    if (isSales || hasMaterialNo === 'true' || hasMaterialNo === '1') {
       query += ` AND v.material_no IS NOT NULL AND TRIM(v.material_no) != ''`;
     }
 
@@ -92,9 +98,12 @@ router.get('/', (req, res) => {
 router.get('/filters', (req, res) => {
   try {
     const db = getDatabase();
-    const years = db.prepare(`SELECT DISTINCT model_year FROM vehicle_models ORDER BY model_year DESC`).all().map(r => r.model_year);
-    const katashikis = db.prepare(`SELECT DISTINCT katashiki FROM vehicle_models WHERE katashiki IS NOT NULL AND katashiki != '' ORDER BY katashiki ASC`).all().map(r => r.katashiki);
-    const sfxList = db.prepare(`SELECT DISTINCT TRIM(sfx) as sfx FROM vehicle_models WHERE sfx IS NOT NULL AND TRIM(sfx) != '' ORDER BY sfx ASC`).all().map(r => r.sfx);
+    const isSales = req.user && req.user.role === 'sales';
+    const matFilter = isSales ? ` AND material_no IS NOT NULL AND TRIM(material_no) != ''` : '';
+
+    const years = db.prepare(`SELECT DISTINCT model_year FROM vehicle_models WHERE 1=1 ${matFilter} ORDER BY model_year DESC`).all().map(r => r.model_year);
+    const katashikis = db.prepare(`SELECT DISTINCT katashiki FROM vehicle_models WHERE katashiki IS NOT NULL AND katashiki != '' ${matFilter} ORDER BY katashiki ASC`).all().map(r => r.katashiki);
+    const sfxList = db.prepare(`SELECT DISTINCT TRIM(sfx) as sfx FROM vehicle_models WHERE sfx IS NOT NULL AND TRIM(sfx) != '' ${matFilter} ORDER BY sfx ASC`).all().map(r => r.sfx);
 
     // Extract unique base model prefixes (e.g. GGN225L from GGN225L-DTTHKV)
     const baseModels = Array.from(new Set(
@@ -105,6 +114,7 @@ router.get('/filters', (req, res) => {
     const vehicleModels = db.prepare(`
       SELECT id, katashiki, sfx, material_no, model_year, car_name 
       FROM vehicle_models 
+      WHERE 1=1 ${matFilter}
       ORDER BY katashiki ASC, sfx ASC
     `).all().map(v => ({
       ...v,
@@ -133,11 +143,12 @@ router.get('/filters', (req, res) => {
 router.get('/:id', (req, res) => {
   try {
     const db = getDatabase();
+    const isSales = req.user && req.user.role === 'sales';
     const vehicle = db.prepare(`
       SELECT * FROM vehicle_models WHERE id = ?
     `).get(req.params.id);
 
-    if (!vehicle) {
+    if (!vehicle || (isSales && (!vehicle.material_no || !vehicle.material_no.trim()))) {
       return res.status(404).json({ success: false, error: 'Vehicle not found' });
     }
 
@@ -165,7 +176,7 @@ router.get('/:id', (req, res) => {
 });
 
 // PUT update vehicle metadata
-router.put('/:id', (req, res) => {
+router.put('/:id', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { model_year, katashiki, sfx, material_no, car_name, car_description } = req.body;
@@ -206,7 +217,7 @@ router.put('/:id', (req, res) => {
 });
 
 // PATCH quick update for Car Name, Car Description and Material No directly from table row
-router.patch('/:id/car-details', (req, res) => {
+router.patch('/:id/car-details', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { car_name, car_description, sfx, material_no } = req.body;
@@ -236,7 +247,7 @@ router.patch('/:id/car-details', (req, res) => {
 });
 
 // DELETE vehicle and all associated color images from disk and database
-router.delete('/:id', (req, res) => {
+router.delete('/:id', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const vehicleId = req.params.id;

@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { getDatabase } from '../db/database.js';
+import { authenticateToken, requireWrite, requireDelete } from '../middleware/auth.js';
 
 const router = Router();
+
+// Protect all specification endpoints with authentication
+router.use(authenticateToken);
 
 function ensureVehicleSpecsPopulated(db, vehicleId) {
   const existingCount = db.prepare('SELECT COUNT(*) as count FROM model_specifications WHERE vehicle_model_id = ?').get(vehicleId).count;
@@ -166,7 +170,7 @@ router.get('/', (req, res) => {
 });
 
 // 3. Save edited specifications for vehicle and optionally sync to dictionary
-router.post('/save', (req, res) => {
+router.post('/save', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { vehicleId, specifications, syncDictionary = true } = req.body;
@@ -264,7 +268,7 @@ router.post('/save', (req, res) => {
 });
 
 // 3b. Update a single specification option and sync to dictionary immediately
-router.put('/:id', (req, res) => {
+router.put('/:id', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { id } = req.params;
@@ -321,7 +325,7 @@ router.put('/:id', (req, res) => {
 });
 
 // 4. Bulk delete specification options
-router.delete('/bulk', (req, res) => {
+router.delete('/bulk', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const { ids } = req.body;
@@ -354,7 +358,7 @@ router.delete('/bulk', (req, res) => {
 });
 
 // 5. Delete a single specification option by ID
-router.delete('/:id', (req, res) => {
+router.delete('/:id', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const { id } = req.params;
@@ -482,7 +486,7 @@ router.get('/compare', (req, res) => {
 });
 
 // 7. Save batch changes from comparison modal
-router.post('/compare/save', (req, res) => {
+router.post('/compare/save', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { updates, syncDictionary = true } = req.body;

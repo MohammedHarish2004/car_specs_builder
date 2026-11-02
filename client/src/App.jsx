@@ -4,8 +4,11 @@ import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import Toast from './components/Toast';
 import ErrorBoundary from './components/ErrorBoundary';
+import ChangePasswordModal from './components/ChangePasswordModal';
+import { useAuth } from './context/AuthContext';
 
 // Pages
+import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import ExcelImport from './pages/ExcelImport';
 import VehicleModels from './pages/VehicleModels';
@@ -13,11 +16,13 @@ import ModelSpecMaster from './pages/ModelSpecMaster';
 import SpecDictionary from './pages/SpecDictionary';
 import VehicleColorImages from './pages/VehicleColorImages';
 import PdfGenerator from './pages/PdfGenerator';
+import UserManagement from './pages/UserManagement';
 import SettingsPage from './pages/Settings';
 
 import { api } from './api/client';
 
 export default function App() {
+  const { isAuthenticated, loading, isAdmin, canEdit } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -34,6 +39,7 @@ export default function App() {
 
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
 
   // Dark / White Theme State with LocalStorage Persistence
   const [theme, setTheme] = useState(() => {
@@ -73,6 +79,7 @@ export default function App() {
 
   // Fetch dashboard stats
   const fetchDashboardData = async () => {
+    if (!isAuthenticated) return;
     try {
       setIsRefreshing(true);
       const res = await api.getStats();
@@ -89,8 +96,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetchDashboardData();
-  }, []);
+    if (isAuthenticated) {
+      fetchDashboardData();
+    }
+  }, [isAuthenticated]);
 
   const handleTabChange = (tab) => {
     navigate(tab === 'dashboard' ? '/dashboard' : `/${tab}`);
@@ -110,6 +119,7 @@ export default function App() {
       case 'dictionary': return 'Specification Dictionary Engine';
       case 'color-images': return 'Vehicle Colour Image Manager';
       case 'pdf-generator': return 'Customer Specification PDF Generator';
+      case 'users': return 'User Management & Access Control';
       case 'settings': return 'System Settings & Backups';
       default: return 'Arabia One Car Spec Builder';
     }
@@ -125,6 +135,33 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isFullScreen]);
+
+  // Loading screen while verifying initial session
+  if (loading) {
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white font-sans">
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center font-black text-2xl shadow-2xl shadow-emerald-500/25 animate-pulse mb-4">
+          A1
+        </div>
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+          Loading Arabia One...
+        </p>
+      </div>
+    );
+  }
+
+  // Not authenticated: render Login page
+  if (!isAuthenticated) {
+    return (
+      <>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
 
   return (
     <div className="flex h-screen bg-slate-950 text-slate-100 overflow-hidden font-sans">
@@ -158,6 +195,7 @@ export default function App() {
           onToggleMobileMenu={() => setMobileMenuOpen((prev) => !prev)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
+          onOpenChangePassword={() => setShowChangePasswordModal(true)}
         />
 
         {/* Page Container with React Router */}
@@ -166,6 +204,7 @@ export default function App() {
             <ErrorBoundary>
               <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
+              <Route path="/login" element={<Navigate to="/dashboard" replace />} />
               <Route
                 path="/dashboard"
                 element={
@@ -182,12 +221,16 @@ export default function App() {
               <Route
                 path="/excel-import"
                 element={
-                  <ExcelImport
-                    onNavigate={handleTabChange}
-                    showToast={showToast}
-                    onImportSuccess={fetchDashboardData}
-                    isFullScreen={isFullScreen}
-                  />
+                  canEdit ? (
+                    <ExcelImport
+                      onNavigate={handleTabChange}
+                      showToast={showToast}
+                      onImportSuccess={fetchDashboardData}
+                      isFullScreen={isFullScreen}
+                    />
+                  ) : (
+                    <Navigate to="/vehicles" replace />
+                  )
                 }
               />
               <Route
@@ -223,12 +266,17 @@ export default function App() {
               <Route
                 path="/color-images"
                 element={
-                  <VehicleColorImages
-                    selectedVehicle={selectedVehicle}
-                    showToast={showToast}
-                    onNavigate={handleTabChange}
-                    isFullScreen={isFullScreen}
-                  />
+                  canEdit ? (
+                    <VehicleColorImages
+                      selectedVehicle={selectedVehicle}
+                      showToast={showToast}
+                      onNavigate={handleTabChange}
+                      onSelectVehicle={handleSelectVehicle}
+                      isFullScreen={isFullScreen}
+                    />
+                  ) : (
+                    <Navigate to="/vehicles" replace />
+                  )
                 }
               />
               <Route
@@ -243,13 +291,29 @@ export default function App() {
                 }
               />
               <Route
+                path="/users"
+                element={
+                  isAdmin ? (
+                    <UserManagement
+                      showToast={showToast}
+                    />
+                  ) : (
+                    <Navigate to="/dashboard" replace />
+                  )
+                }
+              />
+              <Route
                 path="/settings"
                 element={
-                  <SettingsPage
-                    showToast={showToast}
-                    onRefreshAll={fetchDashboardData}
-                    isFullScreen={isFullScreen}
-                  />
+                  canEdit ? (
+                    <SettingsPage
+                      showToast={showToast}
+                      onRefreshAll={fetchDashboardData}
+                      isFullScreen={isFullScreen}
+                    />
+                  ) : (
+                    <Navigate to="/dashboard" replace />
+                  )
                 }
               />
               {/* Fallback route */}
@@ -259,6 +323,13 @@ export default function App() {
           </div>
         </main>
       </div>
+
+      {/* Change Password Modal */}
+      <ChangePasswordModal
+        isOpen={showChangePasswordModal}
+        onClose={() => setShowChangePasswordModal(false)}
+        showToast={showToast}
+      />
 
       {/* Global Toast Container */}
       <Toast toasts={toasts} onDismiss={dismissToast} />

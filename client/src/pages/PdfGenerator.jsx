@@ -19,9 +19,11 @@ import {
   LayoutGrid
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import SearchableSelect from '../components/SearchableSelect';
 
 export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, isFullScreen = false }) {
+  const { canEdit } = useAuth();
   const [vehicles, setVehicles] = useState([]);
   const [currentVehicleId, setCurrentVehicleId] = useState(selectedVehicle ? selectedVehicle.id : null);
   const [vehicleDetails, setVehicleDetails] = useState(null);
@@ -119,6 +121,12 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
   useEffect(() => {
     fetchVehicles();
   }, []);
+
+  useEffect(() => {
+    if (selectedVehicle?.id) {
+      setCurrentVehicleId(selectedVehicle.id);
+    }
+  }, [selectedVehicle]);
 
   useEffect(() => {
     if (currentVehicleId) {
@@ -254,7 +262,32 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
       await new Promise((resolve) => setTimeout(resolve, 500));
 
       if (res.success) {
-        setLastGenerated(res);
+        let downloadUrl = res.downloadUrl;
+        let previewUrl = res.previewUrl;
+
+        if (res.pdfBase64) {
+          try {
+            const binaryString = atob(res.pdfBase64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+              bytes[i] = binaryString.charCodeAt(i);
+            }
+            const blob = new Blob([bytes], { type: 'application/pdf' });
+            const blobUrl = URL.createObjectURL(blob);
+            downloadUrl = blobUrl;
+            previewUrl = blobUrl;
+          } catch (e) {
+            console.error('Error creating Blob URL from base64 PDF:', e);
+          }
+        }
+
+        setLastGenerated({
+          ...res,
+          downloadUrl,
+          previewUrl,
+        });
+
         if (showToast) {
           showToast({
             type: 'success',
@@ -521,7 +554,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                     <p className="text-xs text-slate-400">
                       No colours or images have been uploaded for this model yet.
                     </p>
-                    {onNavigate && (
+                    {onNavigate && canEdit && (
                       <button
                         onClick={() => onNavigate('color-images')}
                         className="px-3 py-1.5 rounded-lg bg-teal-500/10 text-teal-300 border border-teal-500/20 text-xs font-semibold hover:bg-teal-500/20 transition-colors inline-flex items-center gap-1.5"
@@ -829,8 +862,8 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
               </div>
               <div className="flex items-center gap-2">
                 <a
-                  href={previewPdfUrl.replace('/preview/', '/download/')}
-                  download
+                  href={lastGenerated?.downloadUrl || previewPdfUrl}
+                  download={lastGenerated?.filename || 'specification.pdf'}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
                   style={{ color: '#ffffff' }}
                 >

@@ -3,12 +3,20 @@ const BASE_URL = '/api';
 
 export async function apiRequest(endpoint, options = {}) {
   const url = `${BASE_URL}${endpoint}`;
+  const token = localStorage.getItem('arabia_one_token');
+
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
   const config = {
     ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
-    },
+    headers,
   };
 
   // If body is FormData (e.g. for Excel or image upload), remove Content-Type so browser sets boundary
@@ -26,6 +34,11 @@ export async function apiRequest(endpoint, options = {}) {
 
     const data = await res.json();
     if (!res.ok) {
+      if (res.status === 401) {
+        localStorage.removeItem('arabia_one_token');
+        localStorage.removeItem('arabia_one_user');
+        window.dispatchEvent(new Event('auth:unauthorized'));
+      }
       throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
     }
     return data;
@@ -36,6 +49,15 @@ export async function apiRequest(endpoint, options = {}) {
 }
 
 export const api = {
+  // Authentication & Users
+  login: (credentials) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
+  getMe: () => apiRequest('/auth/me'),
+  changePassword: (data) => apiRequest('/auth/change-password', { method: 'POST', body: JSON.stringify(data) }),
+  getUsers: () => apiRequest('/users'),
+  createUser: (data) => apiRequest('/users', { method: 'POST', body: JSON.stringify(data) }),
+  resetUserPassword: (id, data) => apiRequest(`/users/${id}/reset-password`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteUser: (id) => apiRequest(`/users/${id}`, { method: 'DELETE' }),
+
   // Dashboard
   getStats: () => apiRequest('/dashboard/stats'),
 

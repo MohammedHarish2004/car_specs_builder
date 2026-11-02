@@ -3,8 +3,13 @@ import multer from 'multer';
 import * as XLSX from 'xlsx';
 import { ExcelService } from '../services/excelService.js';
 import { getDatabase } from '../db/database.js';
+import { authenticateToken, requireWrite } from '../middleware/auth.js';
 
 const router = Router();
+
+// Excel importing requires authentication and Write privileges (Admin & Marketing only)
+router.use(authenticateToken);
+router.use(requireWrite);
 
 // Configure Multer for Excel file uploads in memory for fast processing
 const storage = multer.memoryStorage();

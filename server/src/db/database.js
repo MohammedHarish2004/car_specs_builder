@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import bcrypt from 'bcryptjs';
 import { config } from '../config.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -86,6 +87,25 @@ export function initSchema(databaseInstance = null) {
     `);
   } catch (e) {
     // Ignore if tables do not exist yet
+  }
+
+  // Seed primary admin user if no admin exists
+  try {
+    const adminUser = targetDb.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
+    if (!adminUser) {
+      const defaultAdminHash = bcrypt.hashSync('admin123', 10);
+      targetDb.prepare(`
+        INSERT INTO users (username, password_hash, role)
+        VALUES ('admin', ?, 'admin')
+        ON CONFLICT(username) DO UPDATE SET
+          password_hash = excluded.password_hash,
+          role = 'admin',
+          updated_at = CURRENT_TIMESTAMP
+      `).run(defaultAdminHash);
+      console.log('Seeded primary admin user: admin / admin123');
+    }
+  } catch (userSeedErr) {
+    console.error('Error seeding default admin user:', userSeedErr.message);
   }
 }
 

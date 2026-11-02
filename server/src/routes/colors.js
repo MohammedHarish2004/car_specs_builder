@@ -4,8 +4,13 @@ import path from 'path';
 import fs from 'fs';
 import { getDatabase } from '../db/database.js';
 import { config } from '../config.js';
+import { authenticateToken, requireWrite, requireDelete } from '../middleware/auth.js';
 
 const router = Router();
+
+// Protect all color endpoints with authentication and editor privileges (sales cannot access)
+router.use(authenticateToken);
+router.use(requireWrite);
 
 // Configure Multer for local color image storage
 const storage = multer.diskStorage({
@@ -47,6 +52,7 @@ router.get('/vehicles', (req, res) => {
         v.model_year,
         v.katashiki,
         v.sfx,
+        v.material_no,
         v.car_name,
         v.car_description,
         (SELECT COUNT(*) FROM vehicle_colors c WHERE c.vehicle_model_id = v.id) as colors_count,
@@ -114,7 +120,7 @@ router.get('/vehicle/:vehicleId', (req, res) => {
 });
 
 // 3. Create a new colour for a vehicle model
-router.post('/create-color', (req, res) => {
+router.post('/create-color', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { vehicle_model_id, color_name } = req.body;
@@ -163,7 +169,7 @@ router.post('/create-color', (req, res) => {
 });
 
 // 4. Rename a colour
-router.put('/rename-color/:colorId', (req, res) => {
+router.put('/rename-color/:colorId', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { colorId } = req.params;
@@ -214,7 +220,7 @@ router.put('/rename-color/:colorId', (req, res) => {
           try { fs.renameSync(oldDiskPath, newDiskPath); } catch (e) {}
         }
 
-        const newPublicPath = `/uploads/colors/${newFileName}`;
+        const newPublicPath = `/uploads/${newFileName}`;
         const newCaption = `${newName} ${imgSeq}`;
         db.prepare('UPDATE vehicle_color_images SET file_name = ?, image_path = ?, caption = ? WHERE id = ?').run(
           newFileName,
@@ -241,7 +247,7 @@ router.put('/rename-color/:colorId', (req, res) => {
 });
 
 // 5. Delete a colour and all its images
-router.delete('/delete-color/:colorId', (req, res) => {
+router.delete('/delete-color/:colorId', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const { colorId } = req.params;
@@ -276,7 +282,7 @@ router.delete('/delete-color/:colorId', (req, res) => {
 });
 
 // 6. Upload multiple images for a selected colour
-router.post('/upload-images', upload.array('images', 20), (req, res) => {
+router.post('/upload-images', requireWrite, upload.array('images', 20), (req, res) => {
   try {
     const db = getDatabase();
     const { vehicle_color_id } = req.body;
@@ -350,7 +356,7 @@ router.post('/upload-images', upload.array('images', 20), (req, res) => {
         // Rename temp file to final clean file
         fs.renameSync(file.path, finalDiskPath);
 
-        const publicPath = `/uploads/colors/${finalFileName}`;
+        const publicPath = `/uploads/${finalFileName}`;
         const finalCaption = `${colorInfo.color_name} ${nextSeq}`;
 
         const result = insertStmt.run(
@@ -396,7 +402,7 @@ router.post('/upload-images', upload.array('images', 20), (req, res) => {
 });
 
 // 7. Delete a single image
-router.delete('/image/:imageId', (req, res) => {
+router.delete('/image/:imageId', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const { imageId } = req.params;
@@ -439,7 +445,7 @@ router.delete('/image/:imageId', (req, res) => {
 });
 
 // 8. Reorder images within a color (Persistent in SQLite)
-router.put('/reorder-images', (req, res) => {
+router.put('/reorder-images', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { vehicle_color_id, orders } = req.body;
@@ -481,7 +487,7 @@ router.put('/reorder-images', (req, res) => {
 });
 
 // 9. Reorder colors for a vehicle model
-router.put('/reorder-colors', (req, res) => {
+router.put('/reorder-colors', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { vehicle_model_id, orders } = req.body;

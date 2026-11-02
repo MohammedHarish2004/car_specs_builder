@@ -263,11 +263,6 @@ export async function generateVehicleSpecPdf({
     const page = await browser.newPage();
     await page.setContent(htmlContent, { waitUntil: ['domcontentloaded', 'load'], timeout: 15000 });
 
-    // Ensure output directory exists
-    if (!fs.existsSync(config.PDF_OUTPUT_DIR)) {
-      fs.mkdirSync(config.PDF_OUTPUT_DIR, { recursive: true });
-    }
-
     // Save PDF as "<Car Name> <Katashiki>.pdf" - no other names, prefixes or timestamps
     function sanitizeFilenamePart(str) {
       if (!str) return '';
@@ -296,10 +291,8 @@ export async function generateVehicleSpecPdf({
     }
 
     const filename = `${baseName}.pdf`;
-    const outputPath = path.join(config.PDF_OUTPUT_DIR, filename);
 
-    await page.pdf({
-      path: outputPath,
+    const pdfUint8Array = await page.pdf({
       printBackground: true,
       preferCSSPageSize: true,
       margin: {
@@ -310,13 +303,13 @@ export async function generateVehicleSpecPdf({
       },
     });
 
-    const fileStats = fs.statSync(outputPath);
+    const pdfBuffer = Buffer.from(pdfUint8Array);
 
     return {
       success: true,
       filename,
-      filePath: outputPath,
-      fileSize: fileStats.size,
+      fileSize: pdfBuffer.length,
+      pdfBase64: pdfBuffer.toString('base64'),
       includedImages: encodedImages.length,
       downloadUrl: `/api/pdf/download/${encodeURIComponent(filename)}`,
       previewUrl: `/api/pdf/preview/${encodeURIComponent(filename)}`,

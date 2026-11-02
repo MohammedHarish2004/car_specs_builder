@@ -11,19 +11,10 @@ import {
   ShieldCheck,
   ChevronRight,
   Database,
+  Users,
   X
 } from 'lucide-react';
-
-const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'excel-import', label: 'Excel Import', icon: FileSpreadsheet, badge: 'XLSX' },
-  { id: 'vehicles', label: 'Vehicle Models', icon: Car },
-  { id: 'spec-master', label: 'Model Specification Master', icon: Sliders },
-  { id: 'dictionary', label: 'Specification Dictionary', icon: BookOpen, badge: 'Auto' },
-  { id: 'color-images', label: 'Vehicle Colour Images', icon: Palette },
-  { id: 'pdf-generator', label: 'PDF Generator', icon: FileText, badge: 'Print' },
-  { id: 'settings', label: 'Settings & Backups', icon: Settings },
-];
+import { useAuth } from '../context/AuthContext';
 
 export default function Sidebar({
   activeTab,
@@ -32,6 +23,19 @@ export default function Sidebar({
   mobileOpen = false,
   onCloseMobile,
 }) {
+  const { isAdmin, canEdit } = useAuth();
+
+  const NAV_ITEMS = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    ...(canEdit ? [{ id: 'excel-import', label: 'Excel Import', icon: FileSpreadsheet, badge: 'XLSX' }] : []),
+    { id: 'vehicles', label: 'Vehicle Models', icon: Car },
+    { id: 'spec-master', label: 'Model Specification Master', icon: Sliders },
+    { id: 'dictionary', label: 'Specification Dictionary', icon: BookOpen, badge: 'Auto' },
+    ...(canEdit ? [{ id: 'color-images', label: 'Vehicle Colour Images', icon: Palette }] : []),
+    { id: 'pdf-generator', label: 'PDF Generator', icon: FileText, badge: 'Print' },
+    ...(isAdmin ? [{ id: 'users', label: 'User Management', icon: Users, badge: 'Admin' }] : []),
+    ...(canEdit ? [{ id: 'settings', label: 'Settings & Backups', icon: Settings }] : []),
+  ];
   return (
     <>
       {/* Mobile Backdrop Overlay */}

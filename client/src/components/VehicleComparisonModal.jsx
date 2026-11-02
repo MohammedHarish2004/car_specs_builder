@@ -19,6 +19,7 @@ import {
   Minimize2
 } from 'lucide-react';
 import { api } from '../api/client.js';
+import { useAuth } from '../context/AuthContext';
 
 const OPTION_TYPES = ['Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A'];
 
@@ -53,6 +54,7 @@ export default function VehicleComparisonModal({
   onSaveSuccess,
   showToast,
 }) {
+  const { canEdit } = useAuth();
   const [loading, setLoading] = useState(false);
   const [vehicles, setVehicles] = useState([]);
   const [specs, setSpecs] = useState([]);
@@ -635,11 +637,12 @@ export default function VehicleComparisonModal({
                           <input
                             type="text"
                             value={vg.description}
+                            readOnly={!canEdit}
                             onChange={(e) =>
-                              handleUpdateDescription(group.option_code, vg.option_value, e.target.value)
+                              canEdit && handleUpdateDescription(group.option_code, vg.option_value, e.target.value)
                             }
-                            className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700/80 focus:border-emerald-500 rounded px-2 py-0.5 text-xs text-slate-900 dark:text-slate-100 font-medium uppercase focus:outline-none transition-colors h-6"
-                            placeholder="e.g. CUSTOMER SPECIFICATION..."
+                            className={`w-full bg-white dark:bg-slate-950 border ${canEdit ? 'border-slate-300 dark:border-slate-700/80 focus:border-emerald-500' : 'border-slate-200 dark:border-slate-800 cursor-default opacity-85'} rounded px-2 py-0.5 text-xs text-slate-900 dark:text-slate-100 font-medium uppercase focus:outline-none transition-colors h-6`}
+                            placeholder={canEdit ? 'e.g. CUSTOMER SPECIFICATION...' : '—'}
                           />
                         </div>
 
@@ -647,8 +650,9 @@ export default function VehicleComparisonModal({
                         <div className="w-28 shrink-0">
                           <select
                             value={group.commonType}
-                            onChange={(e) => handleUpdateOptionType(group.option_code, e.target.value)}
-                            className={`w-full text-[11px] font-semibold px-1.5 py-0.5 rounded border focus:outline-none transition-colors h-6 ${
+                            disabled={!canEdit}
+                            onChange={(e) => canEdit && handleUpdateOptionType(group.option_code, e.target.value)}
+                            className={`w-full text-[11px] font-semibold px-1.5 py-0.5 rounded border focus:outline-none transition-colors h-6 ${!canEdit ? 'cursor-default opacity-85 ' : ''}${
                               group.commonType === 'Exterior'
                                 ? 'bg-blue-50 text-blue-900 border-blue-300 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/40'
                                 : group.commonType === 'Interior'
@@ -673,18 +677,19 @@ export default function VehicleComparisonModal({
                         {/* 5. Highlight Checkbox */}
                         <div className="w-14 shrink-0 flex items-center justify-center">
                           <label
-                            className={`inline-flex items-center justify-center cursor-pointer select-none px-1.5 py-0.5 rounded border transition-all h-6 ${
+                            className={`inline-flex items-center justify-center ${canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'} select-none px-1.5 py-0.5 rounded border transition-all h-6 ${
                               vg.isHighlighted
                                 ? 'bg-amber-100 text-amber-900 border-amber-400 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/50 shadow-sm'
                                 : 'bg-white text-slate-400 border-slate-300 hover:border-slate-400 dark:bg-slate-950 dark:text-slate-500 dark:border-slate-800 dark:hover:border-slate-700'
                             }`}
-                            title="Highlight this specification on PDF spec sheet"
+                            title={canEdit ? 'Highlight this specification on PDF spec sheet' : 'Highlight indicator'}
                           >
                             <input
                               type="checkbox"
                               checked={vg.isHighlighted}
+                              disabled={!canEdit}
                               onChange={(e) =>
-                                handleToggleHighlight(group.option_code, vg.option_value, e.target.checked)
+                                canEdit && handleToggleHighlight(group.option_code, vg.option_value, e.target.checked)
                               }
                               className="w-3.5 h-3.5 rounded border-amber-500 text-amber-600 focus:ring-amber-500 accent-amber-500 cursor-pointer"
                             />
@@ -726,8 +731,9 @@ export default function VehicleComparisonModal({
                           <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase">Option Type:</span>
                           <select
                             value={group.commonType}
-                            onChange={(e) => handleUpdateOptionType(group.option_code, e.target.value)}
-                            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded border focus:outline-none transition-colors h-6 ${
+                            disabled={!canEdit}
+                            onChange={(e) => canEdit && handleUpdateOptionType(group.option_code, e.target.value)}
+                            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded border focus:outline-none transition-colors h-6 ${!canEdit ? 'cursor-default opacity-85 ' : ''}${
                               group.commonType === 'Exterior'
                                 ? 'bg-blue-50 text-blue-900 border-blue-300 dark:bg-blue-500/10 dark:text-blue-300 dark:border-blue-500/40'
                                 : group.commonType === 'Interior'
@@ -791,11 +797,12 @@ export default function VehicleComparisonModal({
                               <input
                                 type="text"
                                 value={vg.description}
+                                readOnly={!canEdit}
                                 onChange={(e) =>
-                                  handleUpdateDescription(group.option_code, vg.option_value, e.target.value)
+                                  canEdit && handleUpdateDescription(group.option_code, vg.option_value, e.target.value)
                                 }
-                                className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700/80 focus:border-rose-500 rounded px-2 py-0.5 text-xs text-slate-900 dark:text-slate-100 font-medium uppercase focus:outline-none transition-colors h-6"
-                                placeholder="e.g. VARIATION SPECIFICATION..."
+                                className={`w-full bg-white dark:bg-slate-950 border ${canEdit ? 'border-slate-300 dark:border-slate-700/80 focus:border-rose-500' : 'border-slate-200 dark:border-slate-800 cursor-default opacity-85'} rounded px-2 py-0.5 text-xs text-slate-900 dark:text-slate-100 font-medium uppercase focus:outline-none transition-colors h-6`}
+                                placeholder={canEdit ? 'e.g. VARIATION SPECIFICATION...' : '—'}
                               />
                             </div>
 
@@ -807,18 +814,19 @@ export default function VehicleComparisonModal({
                             {/* Highlight Checkbox */}
                             <div className="w-14 shrink-0 flex items-center justify-center">
                               <label
-                                className={`inline-flex items-center justify-center cursor-pointer select-none px-1.5 py-0.5 rounded border transition-all h-6 ${
+                                className={`inline-flex items-center justify-center ${canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'} select-none px-1.5 py-0.5 rounded border transition-all h-6 ${
                                   vg.isHighlighted
                                     ? 'bg-amber-100 text-amber-900 border-amber-400 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/50 shadow-sm'
                                     : 'bg-white text-slate-400 border-slate-300 hover:border-slate-400 dark:bg-slate-950 dark:text-slate-500 dark:border-slate-800 dark:hover:border-slate-700'
                                 }`}
-                                title="Highlight on PDF"
+                                title={canEdit ? 'Highlight on PDF' : 'Highlight indicator'}
                               >
                                 <input
                                   type="checkbox"
                                   checked={vg.isHighlighted}
+                                  disabled={!canEdit}
                                   onChange={(e) =>
-                                    handleToggleHighlight(group.option_code, vg.option_value, e.target.checked)
+                                    canEdit && handleToggleHighlight(group.option_code, vg.option_value, e.target.checked)
                                   }
                                   className="w-3.5 h-3.5 rounded border-amber-500 text-amber-600 focus:ring-amber-500 accent-amber-500 cursor-pointer"
                                 />
@@ -861,15 +869,21 @@ export default function VehicleComparisonModal({
             {/* 5. Sticky Bottom Action Footer (Manual Save Only - NO Auto-Save) */}
             <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-3">
-                <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  <input
-                    type="checkbox"
-                    checked={syncDictionary}
-                    onChange={(e) => setSyncDictionary(e.target.checked)}
-                    className="w-4 h-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
-                  />
-                  <span>Sync customer descriptions & option types to Reusable Dictionary</span>
-                </label>
+                {canEdit ? (
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={syncDictionary}
+                      onChange={(e) => setSyncDictionary(e.target.checked)}
+                      className="w-4 h-4 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                    />
+                    <span>Sync customer descriptions & option types to Reusable Dictionary</span>
+                  </label>
+                ) : (
+                  <span className="text-[11px] text-slate-500 font-medium italic">
+                    Sales Team View: Read-only specification comparison matrix
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2">
@@ -881,30 +895,32 @@ export default function VehicleComparisonModal({
                   {hasDirtyChanges ? 'Discard Changes & Close' : 'Close'}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleSaveAll}
-                  disabled={!hasDirtyChanges || saveLoading}
-                  className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg ${
-                    hasDirtyChanges
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/50 cursor-pointer ring-2 ring-emerald-500/50 animate-pulse'
-                      : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                  }`}
-                  title={
-                    hasDirtyChanges
-                      ? `Save ${dirtyItemsMap.size} modified specifications to database`
-                      : 'No changes to save'
-                  }
-                >
-                  <Save size={14} className={saveLoading ? 'animate-spin' : ''} />
-                  <span>
-                    {saveLoading
-                      ? 'Saving...'
-                      : hasDirtyChanges
-                      ? `Save All Changes (${dirtyItemsMap.size})`
-                      : 'No Changes to Save'}
-                  </span>
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={handleSaveAll}
+                    disabled={!hasDirtyChanges || saveLoading}
+                    className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg ${
+                      hasDirtyChanges
+                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/50 cursor-pointer ring-2 ring-emerald-500/50 animate-pulse'
+                        : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                    }`}
+                    title={
+                      hasDirtyChanges
+                        ? `Save ${dirtyItemsMap.size} modified specifications to database`
+                        : 'No changes to save'
+                    }
+                  >
+                    <Save size={14} className={saveLoading ? 'animate-spin' : ''} />
+                    <span>
+                      {saveLoading
+                        ? 'Saving...'
+                        : hasDirtyChanges
+                        ? `Save All Changes (${dirtyItemsMap.size})`
+                        : 'No Changes to Save'}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

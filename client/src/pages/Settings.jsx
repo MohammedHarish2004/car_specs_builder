@@ -173,7 +173,7 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
                   Bundles the entire SQLite database file and all vehicle colour render images into a portable, compressed archive.
                 </p>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-                  Includes: <span className="text-slate-800 dark:text-slate-300 font-medium">car_spec.sqlite + uploads/colors/</span>
+                  Includes: <span className="text-slate-800 dark:text-slate-300 font-medium">car_spec.sqlite + uploads/</span>
                 </div>
               </div>
             </div>

@@ -19,6 +19,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import SearchableSelect from '../components/SearchableSelect';
 
 const OPTION_TYPES = ['Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A'];
@@ -29,6 +30,7 @@ export default function ModelSpecMaster({
   showToast,
   isFullScreen = false
 }) {
+  const { canEdit, canDelete } = useAuth();
   // Cascading Filter Selection State
   const [filterOptions, setFilterOptions] = useState({
     years: [],
@@ -661,7 +663,7 @@ export default function ModelSpecMaster({
 
             {/* Save, Bulk Actions & Dictionary Controls */}
             <div className="flex flex-wrap items-center gap-3">
-              {selectedSpecIds.size > 0 && (
+              {canDelete && selectedSpecIds.size > 0 && (
                 <div className="flex items-center gap-2 animate-in fade-in">
                   <button
                     type="button"
@@ -681,7 +683,7 @@ export default function ModelSpecMaster({
                 </div>
               )}
 
-              {hasUnsavedChanges && (
+              {canEdit && hasUnsavedChanges && (
                 <button
                   onClick={handleRevertAll}
                   className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors"
@@ -691,28 +693,34 @@ export default function ModelSpecMaster({
                 </button>
               )}
 
-              <div
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shadow-sm ${
-                  autoSaveStatus === 'saving' || saving
-                    ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/30'
-                    : autoSaveStatus === 'error'
-                    ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/30'
-                    : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
-                }`}
-                title="All edits automatically save and immediately update the Reusable Dictionary and PDF output"
-              >
-                {autoSaveStatus === 'saving' || saving ? (
-                  <>
-                    <RefreshCw size={13} className="animate-spin text-amber-600 dark:text-amber-400" />
-                    <span>Auto-saving & Syncing...</span>
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
-                    <span>Saved & Synced to Dictionary</span>
-                  </>
-                )}
-              </div>
+              {canEdit ? (
+                <div
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shadow-sm ${
+                    autoSaveStatus === 'saving' || saving
+                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/30'
+                      : autoSaveStatus === 'error'
+                      ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/30'
+                      : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
+                  }`}
+                  title="All edits automatically save and immediately update the Reusable Dictionary and PDF output"
+                >
+                  {autoSaveStatus === 'saving' || saving ? (
+                    <>
+                      <RefreshCw size={13} className="animate-spin text-amber-600 dark:text-amber-400" />
+                      <span>Auto-saving & Syncing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
+                      <span>Saved & Synced to Dictionary</span>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
+                  Sales View (Read Only)
+                </div>
+              )}
 
             </div>
           </div>
@@ -823,30 +831,36 @@ export default function ModelSpecMaster({
                               }}
                               type="text"
                               value={spec.customer_description || ''}
+                              readOnly={!canEdit}
                               onFocus={() => setActiveSpecIndex(idx)}
-                              onBlur={() => handleDescriptionBlur(realIndex)}
+                              onBlur={() => canEdit && handleDescriptionBlur(realIndex)}
                               onKeyDown={(e) => handleSpecInputKeyDown(e, idx)}
-                              onChange={(e) => handleDescriptionChange(realIndex, e.target.value.toUpperCase())}
+                              onChange={(e) => canEdit && handleDescriptionChange(realIndex, e.target.value.toUpperCase())}
                               className={`w-full min-w-[240px] bg-slate-900 border rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none font-medium shadow-inner uppercase transition-all ${
-                                isActive
+                                !canEdit
+                                  ? 'border-slate-800 cursor-default opacity-85'
+                                  : isActive
                                   ? 'border-emerald-500 ring-1 ring-emerald-500/40 bg-slate-900/90'
                                   : 'border-slate-700/80 focus:border-emerald-500'
                               }`}
-                              placeholder="ENTER CUSTOMER SPECIFICATION DESCRIPTION..."
+                              placeholder={canEdit ? 'ENTER CUSTOMER SPECIFICATION DESCRIPTION...' : '—'}
                             />
-                            <button
-                              type="button"
-                              onClick={() => handleAutoConcatDescription(realIndex)}
-                              title="Reset to default concatenated Code - Value"
-                              className="p-2 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors shrink-0 border border-slate-700/60"
-                            >
-                              <RotateCcw size={13} />
-                            </button>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => handleAutoConcatDescription(realIndex)}
+                                title="Reset to default concatenated Code - Value"
+                                className="p-2 text-slate-400 hover:text-emerald-400 rounded-lg hover:bg-slate-800 transition-colors shrink-0 border border-slate-700/60"
+                              >
+                                <RotateCcw size={13} />
+                              </button>
+                            )}
                           </div>
                         </td>
                         <td className="py-2.5 px-4 w-36 min-w-[135px] shrink-0">
                           <select
                             value={spec.option_type || 'N/A'}
+                            disabled={!canEdit}
                             onFocus={() => setActiveSpecIndex(idx)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
@@ -854,8 +868,8 @@ export default function ModelSpecMaster({
                                 focusSpecRow(idx + 1);
                               }
                             }}
-                            onChange={(e) => handleTypeChange(realIndex, e.target.value)}
-                            className={`w-full min-w-[120px] border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none transition-colors ${
+                            onChange={(e) => canEdit && handleTypeChange(realIndex, e.target.value)}
+                            className={`w-full min-w-[120px] border rounded-lg px-2.5 py-1.5 text-xs font-semibold focus:outline-none transition-colors ${!canEdit ? 'cursor-default opacity-85 ' : ''}${
                               spec.option_type === 'Exterior'
                                 ? 'bg-blue-500/10 text-blue-300 border-blue-500/30'
                                 : spec.option_type === 'Interior'
@@ -877,25 +891,30 @@ export default function ModelSpecMaster({
                         <td className="py-2.5 px-3 text-center shrink-0">
                           <label
                             onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1.5 cursor-pointer select-none text-[11px] font-bold px-2 py-1 rounded-lg transition-colors border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20"
+                            className={`inline-flex items-center gap-1.5 ${canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'} select-none text-[11px] font-bold px-2 py-1 rounded-lg transition-colors border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/20`}
                           >
                             <input
                               type="checkbox"
                               checked={Boolean(spec.is_highlighted)}
-                              onChange={(e) => handleHighlightChange(realIndex, e.target.checked)}
+                              disabled={!canEdit}
+                              onChange={(e) => canEdit && handleHighlightChange(realIndex, e.target.checked)}
                               className="rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer w-4 h-4"
                             />
                           </label>
                         </td>
                         <td className="py-2.5 px-3 text-center shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setDeletingSpec(spec)}
-                            title="Delete this option from vehicle"
-                            className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                          {canDelete ? (
+                            <button
+                              type="button"
+                              onClick={() => setDeletingSpec(spec)}
+                              title="Delete this option from vehicle"
+                              className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          ) : (
+                            <span className="text-slate-600 text-xs">—</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -920,7 +939,7 @@ export default function ModelSpecMaster({
         </div>
       )}
       {/* Single Option Delete Confirmation Modal */}
-      {deletingSpec && typeof document !== 'undefined' && createPortal(
+      {canDelete && deletingSpec && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/30 space-y-4 animate-in zoom-in-95">
             <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
@@ -966,7 +985,7 @@ export default function ModelSpecMaster({
       )}
 
       {/* Bulk Delete Options Confirmation Modal */}
-      {showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
+      {canDelete && showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
           <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/30 space-y-4 animate-in zoom-in-95">
             <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">

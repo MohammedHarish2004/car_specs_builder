@@ -102,3 +102,16 @@ CREATE TABLE IF NOT EXISTS vehicle_color_images (
 
 CREATE INDEX IF NOT EXISTS idx_color_images_order 
 ON vehicle_color_images(vehicle_color_id, display_order ASC);
+
+-- 6. Authentication & User Management (Role-Based Access Control)
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('admin', 'marketing', 'sales')),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
+CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
