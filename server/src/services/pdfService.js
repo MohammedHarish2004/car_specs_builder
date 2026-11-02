@@ -21,6 +21,54 @@ function fileToBase64DataUrl(filePath) {
 }
 
 /**
+ * Fast header parser to extract image pixel dimensions without heavy native libraries
+ */
+function getImageDimensions(buffer) {
+  if (!buffer || buffer.length < 24) return null;
+  // PNG
+  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47) {
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  }
+  // JPEG
+  if (buffer[0] === 0xFF && buffer[1] === 0xD8) {
+    let offset = 2;
+    while (offset < buffer.length - 8) {
+      if (buffer[offset] !== 0xFF) break;
+      const marker = buffer[offset + 1];
+      if (marker === 0xD9 || marker === 0xDA) break; // EOI or SOS
+      const len = buffer.readUInt16BE(offset + 2);
+      if (
+        (marker >= 0xC0 && marker <= 0xC3) ||
+        (marker >= 0xC5 && marker <= 0xC7) ||
+        (marker >= 0xC9 && marker <= 0xCB) ||
+        (marker >= 0xCD && marker <= 0xCF)
+      ) {
+        return {
+          height: buffer.readUInt16BE(offset + 5),
+          width: buffer.readUInt16BE(offset + 7),
+        };
+      }
+      offset += 2 + len;
+    }
+  }
+  // WebP
+  if (buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') {
+    const type = buffer.toString('ascii', 12, 16);
+    if (type === 'VP8 ' && buffer.length >= 30) {
+      return { width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff };
+    }
+    if (type === 'VP8L' && buffer.length >= 25) {
+      const b0 = buffer[21], b1 = buffer[22], b2 = buffer[23], b3 = buffer[24];
+      return { width: 1 + (((b1 & 0x3F) << 8) | b0), height: 1 + (((b3 & 0xF) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6)) };
+    }
+    if (type === 'VP8X' && buffer.length >= 30) {
+      return { width: 1 + buffer.readUIntLE(24, 3), height: 1 + buffer.readUIntLE(27, 3) };
+    }
+  }
+  return null;
+}
+
+/**
  * Locate company logo
  */
 function getCompanyLogoBase64() {
@@ -49,7 +97,7 @@ export async function generateVehicleSpecPdf({
   carDescription,
   includeImages = true,
   includeLogo = true,
-  imagesPerRow = 3,
+  imagesPerRow = 2,
   selectedColorId = null,
   selectedColorIds = [],
 }) {
@@ -157,7 +205,7 @@ export async function generateVehicleSpecPdf({
     }
   }
 
-  // Convert images to base64 data URLs
+  // Convert images to base64 data URLs and extract image dimensions
   const encodedImages = [];
   for (const img of imagesToInclude) {
     let cleanRelPath = (img.image_path || '').replace(/^[/\\]+/, '');
@@ -165,12 +213,29 @@ export async function generateVehicleSpecPdf({
     if (!fs.existsSync(fullPath) && img.file_name) {
       fullPath = path.join(config.COLOR_IMAGES_DIR, img.file_name);
     }
-    const dataUrl = fileToBase64DataUrl(fullPath);
-    if (dataUrl) {
-      encodedImages.push({
-        ...img,
-        dataUrl,
-      });
+    if (fs.existsSync(fullPath)) {
+      try {
+        const buffer = fs.readFileSync(fullPath);
+        const dims = getImageDimensions(buffer);
+        const ext = path.extname(fullPath).toLowerCase().replace('.', '');
+        const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/png';
+        const dataUrl = `data:${mime};base64,${buffer.toString('base64')}`;
+
+        const width = dims?.width || 1600;
+        const height = dims?.height || 1000;
+        // Calculate proportional height for 210mm width
+        const heightMm = (210 * (height / width)).toFixed(2);
+
+        encodedImages.push({
+          ...img,
+          dataUrl,
+          width,
+          height,
+          heightMm,
+        });
+      } catch (err) {
+        console.error('Failed to read image for PDF:', fullPath, err);
+      }
     }
   }
 
@@ -185,7 +250,7 @@ export async function generateVehicleSpecPdf({
     logoDataUrl,
     includeImages: includeImages && encodedImages.length > 0,
     includeLogo,
-    imagesPerRow: Number(imagesPerRow) === 6 ? 6 : 3,
+    imagesPerRow: Number(imagesPerRow) === 6 ? 6 : Number(imagesPerRow) === 3 ? 3 : 2,
   });
 
   // 6. Launch Puppeteer & print to PDF
@@ -235,13 +300,13 @@ export async function generateVehicleSpecPdf({
 
     await page.pdf({
       path: outputPath,
-      format: 'A4',
       printBackground: true,
+      preferCSSPageSize: true,
       margin: {
-        top: '12mm',
-        right: '14mm',
-        bottom: '14mm',
-        left: '14mm',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
       },
     });
 
@@ -264,19 +329,28 @@ export async function generateVehicleSpecPdf({
 /**
  * Build the exact HTML layout matching the customer's olive-green branding and modern UI specifications
  */
-function buildSpecSheetHtml({
+export function buildSpecSheetHtml({
   vehicle,
   categorizedSpecs,
   images,
   logoDataUrl,
   includeImages,
   includeLogo,
-  imagesPerRow = 3,
+  imagesPerRow = 2,
 }) {
-  const finalImagesPerRow = Number(imagesPerRow) === 6 ? 6 : 3;
-  const carName = vehicle.car_name || vehicle.katashiki || 'Vehicle Specification';
-  const carDescription = vehicle.car_description || `Model Year ${vehicle.model_year}`;
-  const carCode = vehicle.katashiki ? `Model: ${vehicle.katashiki}` : '';
+  const finalImagesPerRow = Number(imagesPerRow) === 6 ? 6 : Number(imagesPerRow) === 3 ? 3 : 2;
+  const rawCarName = (vehicle.car_name || vehicle.katashiki || 'Vehicle Specification').trim();
+  const carName = rawCarName;
+  const modelYear = vehicle.model_year ? String(vehicle.model_year).trim() : '';
+  const carTitle = modelYear ? `${rawCarName} — ${modelYear}` : rawCarName;
+  const carDescription = (vehicle.car_description || '').trim();
+
+  // Material Code (only if entered)
+  const materialNo = (vehicle.material_no || '').trim();
+
+  const rawKatashiki = (vehicle.katashiki || '').trim();
+  const modelCode = rawKatashiki
+    ? `${rawKatashiki}` : '';
 
   // Group images by color variant
   const colorGroups = [];
@@ -363,9 +437,18 @@ function buildSpecSheetHtml({
   <title>${escapeHtml(carName)} - Spec Sheet</title>
   <style>
     @page {
-      size: A4 portrait;
-      margin: 12mm 14mm 14mm 14mm;
+      margin: 0;
     }
+    @page specSheet {
+      size: A4 portrait;
+      margin: 0;
+    }
+    ${images && images.length > 0 ? images.map((img, idx) => `
+      @page dedicatedImagePage_${idx} {
+        size: 210mm ${img.heightMm || 140}mm;
+        margin: 0;
+      }
+    `).join('\n') : ''}
     * {
       box-sizing: border-box;
       margin: 0;
@@ -379,58 +462,89 @@ function buildSpecSheetHtml({
       font-size: 12px;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
+      margin: 0;
+      padding: 0;
     }
     .spec-sheet-container {
+      page: specSheet;
       width: 100%;
       max-width: 100%;
       margin: 0 auto;
+      padding: 12mm 14mm 14mm 14mm;
       box-sizing: border-box;
     }
 
     /* Top Header Section */
     .header-banner {
       display: flex;
+      align-items: flex-start;
       justify-content: space-between;
-      align-items: center;
+      gap: 16px;
       padding-bottom: 12px;
       border-bottom: 2px solid #cbd5e1;
       margin-bottom: 14px;
     }
     .header-left {
       flex: 1;
-      padding-right: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      min-width: 0;
+    }
+    .company-logo {
+      max-height: 52px;
+      max-width: 165px;
+      object-fit: contain;
+      display: block;
     }
     .car-title {
-      font-size: 24px;
+      font-size: 19px;
       font-weight: 800;
       color: #0f172a;
-      letter-spacing: -0.4px;
-      margin-bottom: 4px;
-      text-transform: capitalize;
+      letter-spacing: -0.3px;
+      margin-bottom: 3px;
+      text-transform: uppercase;
+      line-height: 1.2;
     }
     .car-subtitle {
-      font-size: 14px;
-      font-weight: 700;
-      color: #6c8524; /* Olive green matching Arabia One logo */
+      font-size: 11px;
+      font-weight: 600;
+      color: #556b1f; /* Olive green matching Arabia One logo */
+      line-height: 1.35;
       margin-bottom: 4px;
+      max-width: 95%;
     }
-    .car-code {
-      font-size: 11.5px;
-      font-weight: 700;
-      color: #64748b;
+    .header-meta-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+      margin-top: 4px;
+    }
+    .header-meta-row {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+    .header-meta-label {
+      font-weight: 800;
+      color: #64748b;
+      font-size: 9.5px;
+      letter-spacing: 0.3px;
+    }
+    .header-meta-value {
+      font-weight: 700;
+      color: #0f172a;
     }
     .header-right {
       display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      justify-content: center;
-      min-width: 150px;
-    }
-    .company-logo {
-      max-height: 60px;
-      max-width: 190px;
-      object-fit: contain;
+      align-items: flex-start;
+      justify-content: flex-end;
+      flex-shrink: 0;
     }
 
     /* Vehicle Images Gallery (Clean, No Backgrounds/Borders) */
@@ -459,6 +573,39 @@ function buildSpecSheetHtml({
       background: #718d26;
       display: inline-block;
     }
+    .gallery-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+    .gallery-grid-2 .gallery-img-box {
+      height: 195px;
+      background: none;
+      border: none;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .gallery-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+    .gallery-grid-2 .gallery-img-box {
+      height: 180px;
+      background: none;
+      border: none;
+      border-radius: 8px;
+      overflow: hidden;
+    }
     .gallery-grid-3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -468,11 +615,14 @@ function buildSpecSheetHtml({
       padding: 0;
     }
     .gallery-grid-3 .gallery-img-box {
-      height: 135px;
+      height: 140px;
       background: none;
       border: none;
       border-radius: 8px;
       overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .gallery-grid-6 {
       display: grid;
@@ -488,6 +638,9 @@ function buildSpecSheetHtml({
       border: none;
       border-radius: 8px;
       overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .gallery-strip {
       display: flex;
@@ -504,14 +657,20 @@ function buildSpecSheetHtml({
       border: none;
       border-radius: 8px;
       overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .gallery-img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
       border-radius: 8px;
       display: block;
       border: none;
+      margin: auto;
     }
 
     /* Seamless Spec Card with Pixel-Perfect Curved Corners & Crisp Full Borders */
@@ -632,6 +791,37 @@ function buildSpecSheetHtml({
       justify-content: space-between;
       gap: 6px;
     }
+
+    /* Dedicated Full-Page Image Showcase (ONLY IMAGE, NO TITLE, NO FOOTER, NO BACKGROUND) */
+    ${images && images.length > 0 ? images.map((img, idx) => `
+      .dedicated-image-page-${idx} {
+        page: dedicatedImagePage_${idx};
+        width: 210mm;
+        height: ${img.heightMm || 140}mm;
+      }
+    `).join('\n') : ''}
+    .dedicated-image-page {
+      page-break-before: always;
+      break-before: page;
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      display: block;
+      overflow: hidden;
+      background: none;
+    }
+    .standalone-vehicle-image {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      border: none;
+      outline: none;
+      box-shadow: none;
+      background: none;
+      margin: 0;
+      padding: 0;
+    }
    
   </style>
 </head>
@@ -640,39 +830,32 @@ function buildSpecSheetHtml({
     <!-- Header -->
     <header class="header-banner">
       <div class="header-left">
-        <h1 class="car-title">${escapeHtml(carName)}</h1>
-        <p class="car-subtitle">${escapeHtml(carDescription)}</p>
-        <p class="car-code">${escapeHtml(carCode)}</p>
-      </div>
-      ${includeLogo && logoDataUrl ? `
-        <div class="header-right">
-          <img src="${logoDataUrl}" alt="Arabia One" class="company-logo" />
-        </div>
-      ` : ''}
-    </header>
-
-    <!-- Images Gallery Grouped by Color (if included) -->
-    ${includeImages && colorGroups.length > 0 ? `
-      <div class="gallery-container">
-        ${colorGroups.map(group => `
-          <div class="color-gallery-block">
-            ${colorGroups.length > 1 ? `
-              <div class="color-gallery-title">
-                <span class="color-dot"></span>
-                <span>${escapeHtml(group.colorName)}</span>
+        <h1 class="car-title">${escapeHtml(carTitle)}</h1>
+        ${carDescription ? `<p class="car-subtitle">${escapeHtml(carDescription)}</p>` : ''}
+        ${(modelCode || materialNo) ? `
+          <div class="header-meta-group">
+            ${modelCode ? `
+              <div class="header-meta-row">
+                <span class="header-meta-label">MODEL CODE:</span>
+                <span class="header-meta-value">${escapeHtml(modelCode)}</span>
               </div>
             ` : ''}
-            <div class="${finalImagesPerRow === 6 ? 'gallery-grid-6' : 'gallery-grid-3'}">
-              ${group.images.slice(0, 6).map(img => `
-                <div class="gallery-img-box">
-                  <img src="${img.dataUrl}" alt="${escapeHtml(img.caption || 'Vehicle Render')}" class="gallery-img" />
-                </div>
-              `).join('')}
-            </div>
+            ${materialNo ? `
+              <div class="header-meta-row">
+                <span class="header-meta-label">MATERIAL CODE:</span>
+                <span class="header-meta-value">${escapeHtml(materialNo)}</span>
+              </div>
+            ` : ''}
           </div>
-        `).join('')}
+        ` : ''}
       </div>
-    ` : ''}
+
+      <div class="header-right">
+        ${includeLogo && logoDataUrl ? `
+          <img src="${logoDataUrl}" alt="Arabia One" class="company-logo" />
+        ` : ''}
+      </div>
+    </header>
 
     <!-- 1. Technical Specs Table -->
     ${categorizedSpecs['Technical'] && categorizedSpecs['Technical'].length > 0 ? renderFeaturesTwoCol('Technical Specifications', categorizedSpecs['Technical']) : ''}
@@ -689,6 +872,19 @@ function buildSpecSheetHtml({
     <!-- 5. Audio & Infotainment Table -->
     ${categorizedSpecs['Audio'] && categorizedSpecs['Audio'].length > 0 ? renderFeaturesTwoCol('Audio & Multimedia', categorizedSpecs['Audio']) : ''}
   </div>
+
+  <!-- Dedicated Standalone Full-Page Images: ONLY IMAGE, NO TITLE, NO FOOTER, NO BACKGROUND -->
+  ${includeImages && images && images.length > 0 ? `
+    ${images.map((img, idx) => `
+      <div class="dedicated-image-page dedicated-image-page-${idx}">
+        <img 
+          src="${img.dataUrl}" 
+          alt="${escapeHtml(img.caption || img.color_name || 'Vehicle Photo')}" 
+          class="standalone-vehicle-image" 
+        />
+      </div>
+    `).join('')}
+  ` : ''}
 </body>
 </html>`;
 }

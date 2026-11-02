@@ -37,7 +37,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
   // Image & Color Customization
   const [includeImages, setIncludeImages] = useState(true);
   const [includeLogo, setIncludeLogo] = useState(false);
-  const [imagesPerRow, setImagesPerRow] = useState(3);
+  const [imagesPerRow, setImagesPerRow] = useState(2);
   const [selectedColorIds, setSelectedColorIds] = useState([]);
 
   // Generation & Status
@@ -324,12 +324,15 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
           </label>
           <SearchableSelect
             options={vehicles.map((v) => {
-              const sfxTag = v.sfx
-                ? ` [SFX: ${v.sfx}${v.material_no ? ` - ${v.material_no}` : ''}]`
-                : (v.material_no ? ` [MAT: ${v.material_no}]` : '');
+              const sfxPart = v.sfx ? ` [${v.sfx}]` : '';
+              const carNamePart = v.car_name ? ` — ${v.car_name}` : '';
+              const matPart = v.material_no && String(v.material_no).trim() !== '' ? ` | MAT: ${v.material_no.trim()}` : '';
+              const colorCount = v.color_count || 0;
+              const colorPart = ` | ${colorCount} ${colorCount === 1 ? 'Color' : 'Colors'}`;
+
               return {
                 value: v.id,
-                label: v.car_name ? `${v.katashiki}${sfxTag} — ${v.car_name}` : `${v.katashiki}${sfxTag}`,
+                label: `${v.katashiki}${sfxPart}${carNamePart}${matPart}${colorPart}`,
               };
             })}
             value={currentVehicleId || ''}
@@ -448,12 +451,12 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                   )}
 
                   {/* Master Image Inclusion Toggle */}
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-200 cursor-pointer select-none bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-700 hover:border-slate-600 transition-colors">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer select-none bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 transition-colors">
                     <input
                       type="checkbox"
                       checked={includeImages}
                       onChange={(e) => handleToggleIncludeImages(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-700 text-teal-600 focus:ring-teal-500 bg-slate-950 cursor-pointer"
+                      className="w-4 h-4 rounded border-slate-400 text-teal-600 focus:ring-teal-500 bg-white dark:bg-slate-950 cursor-pointer"
                     />
                     <span>Include Images</span>
                   </label>
@@ -462,48 +465,24 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
 
               {/* Image Grid Layout Selector (Admin Control: 3 or 6 per row) */}
               {includeImages && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-900/90 border border-slate-700/80 shadow-inner">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 shadow-xs dark:shadow-inner">
                   <div className="flex items-center gap-2.5">
-                    <div className="p-1.5 rounded-lg bg-teal-500/10 text-teal-400 border border-teal-500/20 shrink-0">
+                    <div className="p-1.5 rounded-lg bg-teal-100 text-teal-800 border border-teal-300 dark:bg-teal-500/10 dark:text-teal-400 dark:border-teal-500/20 shrink-0">
                       <LayoutGrid size={16} />
                     </div>
                     <div>
-                      <span className="text-xs font-bold text-slate-200 block">
-                        PDF Image Layout (Admin Control)
+                      <span className="text-xs font-bold text-slate-900 dark:text-slate-200 block">
+                        Full-Page Photo Showcase (1 Image Per Page)
                       </span>
-                      <span className="text-[11px] text-slate-400">
-                        Choose vehicle photos per row: <strong>3 per row</strong> (larger display) or <strong>6 per row</strong> (compact strip).
+                      <span className="text-[11px] text-slate-600 dark:text-slate-400">
+                        Specification tables appear on page 1–2, followed by each vehicle render presented on its own dedicated full page.
                       </span>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0 self-start sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => setImagesPerRow(3)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                        imagesPerRow === 3
-                          ? 'bg-teal-600 text-white shadow-sm shadow-teal-900/40'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                      }`}
-                      title="Show 3 vehicle images per row in generated PDF"
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${imagesPerRow === 3 ? 'bg-white' : 'bg-slate-600'}`}></span>
-                      <span>3 Per Row</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setImagesPerRow(6)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
-                        imagesPerRow === 6
-                          ? 'bg-teal-600 text-white shadow-sm shadow-teal-900/40'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                      }`}
-                      title="Show 6 vehicle images per row in generated PDF"
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${imagesPerRow === 6 ? 'bg-white' : 'bg-slate-600'}`}></span>
-                      <span>6 Per Row</span>
-                    </button>
+                  <div className="flex items-center gap-1.5 bg-teal-100 text-teal-900 border border-teal-300 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-500/30 px-3 py-1.5 rounded-xl shrink-0 self-start sm:self-auto text-xs font-bold shadow-xs">
+                    <span className="w-2 h-2 rounded-full bg-teal-600 dark:bg-teal-400 animate-pulse"></span>
+                    <span>1 Image / Dedicated Page</span>
                   </div>
                 </div>
               )}
@@ -686,8 +665,8 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                 {includeImages && selectedColorIds.length > 0 && (
                   <div className="flex justify-between items-center">
                     <span className="text-slate-400">Image Layout:</span>
-                    <span className="font-semibold text-teal-300 font-mono text-[11px] bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20">
-                      {imagesPerRow} Per Row
+                    <span className="font-semibold text-teal-300 text-[11px] bg-teal-500/10 px-2 py-0.5 rounded border border-teal-500/20">
+                      1 Image Per Dedicated Page
                     </span>
                   </div>
                 )}

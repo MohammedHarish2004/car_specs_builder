@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import Toast from './components/Toast';
+import ErrorBoundary from './components/ErrorBoundary';
 
 // Pages
 import Dashboard from './pages/Dashboard';
@@ -162,7 +163,8 @@ export default function App() {
         {/* Page Container with React Router */}
         <main className={`flex-1 overflow-y-auto bg-slate-900/40 ${isFullScreen ? 'p-2 sm:p-3' : 'p-3 sm:p-5 md:p-6 lg:p-7'}`}>
           <div className="w-full">
-            <Routes>
+            <ErrorBoundary>
+              <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               <Route
                 path="/dashboard"
@@ -253,6 +255,7 @@ export default function App() {
               {/* Fallback route */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
+          </ErrorBoundary>
           </div>
         </main>
       </div>

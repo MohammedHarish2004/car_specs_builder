@@ -436,6 +436,20 @@ router.get('/compare', (req, res) => {
       });
     }
 
+    // Enforce same model year rule
+    const modelYears = Array.from(
+      new Set(
+        vehicles.map((v) => (v.model_year ? String(v.model_year).trim() : ''))
+      )
+    );
+
+    if (modelYears.length > 1) {
+      return res.status(400).json({
+        success: false,
+        error: `Only vehicles with the same model year can be compared together. Selected vehicles have different model years: ${modelYears.filter(Boolean).join(', ')}.`
+      });
+    }
+
     // Ensure all selected vehicles have their specs initialized
     for (const v of vehicles) {
       ensureVehicleSpecsPopulated(db, v.id);

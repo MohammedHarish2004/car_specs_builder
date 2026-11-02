@@ -21,11 +21,31 @@ import {
   RotateCcw,
   GripVertical,
   ArrowUpRight,
-  ArrowDownLeft
+  ArrowDownLeft,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight
 } from 'lucide-react';
 import { api } from '../api/client';
 import SearchableSelect from '../components/SearchableSelect';
 import VehicleComparisonModal from '../components/VehicleComparisonModal';
+
+// Helper for pagination window
+function getPageNumbers(current, total) {
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1);
+  }
+  if (current <= 4) {
+    return [1, 2, 3, 4, 5, '...', total];
+  }
+  if (current >= total - 3) {
+    return [1, '...', total - 4, total - 3, total - 2, total - 1, total];
+  }
+  return [1, '...', current - 1, current, current + 1, '...', total];
+}
 
 export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen = false }) {
   const [vehicles, setVehicles] = useState([]);
@@ -53,22 +73,27 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const [dockCorner, setDockCorner] = useState('bottom'); // 'bottom' | 'top'
   const [dockPos, setDockPos] = useState(null); // { left: number, top: number } | null
   const [isDraggingDock, setIsDraggingDock] = useState(false);
-  const dragStartRef = React.useRef({ mouseX: 0, mouseY: 0, dockLeft: 0, dockTop: 0 });
+  const [isDockMinimized, setIsDockMinimized] = useState(false);
+  const dragStartRef = React.useRef({ mouseX: 0, mouseY: 0, dockLeft: 0, dockTop: 0, width: 400, height: 60 });
 
   const handleDragStart = (e) => {
+    // Ignore drags initiated on interactive elements
+    if (e.target && e.target.closest('button, input, textarea, a, svg, path')) return;
     e.preventDefault();
     setIsDraggingDock(true);
     const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
     const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
 
     const dockElem = document.getElementById('comparison-floating-dock');
-    const rect = dockElem ? dockElem.getBoundingClientRect() : { left: 100, top: 100 };
+    const rect = dockElem ? dockElem.getBoundingClientRect() : { left: 100, top: 100, width: 400, height: 60 };
 
     dragStartRef.current = {
       mouseX: clientX,
       mouseY: clientY,
       dockLeft: rect.left,
       dockTop: rect.top,
+      width: rect.width || 400,
+      height: rect.height || 60,
     };
   };
 
@@ -81,8 +106,14 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       const deltaX = clientX - dragStartRef.current.mouseX;
       const deltaY = clientY - dragStartRef.current.mouseY;
 
-      const newLeft = Math.max(10, Math.min(window.innerWidth - 200, dragStartRef.current.dockLeft + deltaX));
-      const newTop = Math.max(10, Math.min(window.innerHeight - 60, dragStartRef.current.dockTop + deltaY));
+      const dockW = dragStartRef.current.width || 360;
+      const dockH = dragStartRef.current.height || 54;
+
+      const maxLeft = Math.max(10, window.innerWidth - dockW - 10);
+      const maxTop = Math.max(70, window.innerHeight - dockH - 10);
+
+      const newLeft = Math.max(10, Math.min(maxLeft, dragStartRef.current.dockLeft + deltaX));
+      const newTop = Math.max(70, Math.min(maxTop, dragStartRef.current.dockTop + deltaY));
 
       setDockPos({ left: newLeft, top: newTop });
     };
@@ -131,6 +162,14 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       : (firstCar.katashiki || '').trim();
   }, [selectedVehicleIds, vehicles, selectedCarsCache]);
 
+  // Active Model Year of the selected vehicle(s) - all compared vehicles must have the same Model Year!
+  const activeModelYear = React.useMemo(() => {
+    if (selectedVehicleIds.length === 0) return null;
+    const firstCar = getCarById(selectedVehicleIds[0]);
+    if (!firstCar) return null;
+    return firstCar.model_year ? String(firstCar.model_year).trim() : null;
+  }, [selectedVehicleIds, vehicles, selectedCarsCache]);
+
   // When comparison selection is active, block changing model or filters
   const isComparisonActive = selectedVehicleIds.length > 0;
 
@@ -160,6 +199,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       ? targetCar.katashiki.split('-')[0].trim()
       : (targetCar.katashiki || '').trim();
 
+    const targetModelYear = targetCar.model_year ? String(targetCar.model_year).trim() : '';
+
     setSelectedVehicleIds((prev) => {
       if (prev.includes(vehicleId)) {
         return prev.filter((id) => id !== vehicleId);
@@ -171,6 +212,18 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               type: 'warning',
               title: 'Different Model Not Allowed',
               message: `Comparison is only allowed between cars with the same Base Model (${activeBaseModel}). ${targetCar.katashiki} is ${targetBaseModel}.`,
+            });
+          }
+          return prev;
+        }
+
+        // Enforce strict Model Year rule: Only vehicles with the SAME Model Year are allowed!
+        if (prev.length > 0 && activeModelYear && targetModelYear !== activeModelYear) {
+          if (showToast) {
+            showToast({
+              type: 'warning',
+              title: 'Different Model Year Not Allowed',
+              message: `Comparison is only allowed between vehicles with the same Model Year (${activeModelYear}). Selected vehicle has Model Year ${targetModelYear || 'N/A'}.`,
             });
           }
           return prev;
@@ -606,9 +659,54 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     }
   };
 
-  const displayVehicles = onlyMaterialNo
-    ? vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
-    : vehicles;
+  // Filter vehicles: hide non-matching cars during comparison instead of greying them out!
+  const displayVehicles = React.useMemo(() => {
+    let list = onlyMaterialNo
+      ? vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
+      : vehicles;
+
+    // While comparing, instead of greying out cars from different base model or different model year, HIDE them!
+    if (isComparisonActive && activeBaseModel) {
+      list = list.filter((v) => {
+        const vBaseModel = v.katashiki && v.katashiki.includes('-')
+          ? v.katashiki.split('-')[0].trim()
+          : (v.katashiki || '').trim();
+        const vModelYear = v.model_year ? String(v.model_year).trim() : '';
+
+        const sameBase = vBaseModel === activeBaseModel;
+        const sameYear = !activeModelYear || vModelYear === activeModelYear;
+        return sameBase && sameYear;
+      });
+    }
+
+    return list;
+  }, [vehicles, onlyMaterialNo, isComparisonActive, activeBaseModel, activeModelYear]);
+
+  // Pagination State & Logic
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25); // 10, 25, 50, 100, or 'all'
+
+  const totalItems = displayVehicles.length;
+  const effectivePageSize = pageSize === 'all' ? (totalItems || 1) : Number(pageSize);
+  const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(totalItems / effectivePageSize));
+
+  // Reset to page 1 whenever filters, search, or comparison state changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, selectedYear, selectedBaseModel, selectedKatashiki, selectedSfx, onlyMaterialNo, isComparisonActive]);
+
+  // Auto-clamp currentPage if it exceeds totalPages
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(totalPages);
+    }
+  }, [totalPages, currentPage]);
+
+  const paginatedVehicles = React.useMemo(() => {
+    if (pageSize === 'all') return displayVehicles;
+    const start = (currentPage - 1) * effectivePageSize;
+    return displayVehicles.slice(start, start + effectivePageSize);
+  }, [displayVehicles, currentPage, effectivePageSize, pageSize]);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200 pb-44">
@@ -884,7 +982,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 </th>
                 <th className="py-3.5 px-3 text-center min-w-[70px]">Year</th>
                 <th className="py-3.5 px-3 min-w-[120px]">Specs & Options</th>
-                <th className="py-3.5 px-3 min-w-[110px]">Paints</th>
+                <th className="py-3.5 px-3 min-w-[110px]">Colors</th>
                 <th className="py-3.5 px-4 text-right min-w-[130px]">Actions</th>
               </tr>
             </thead>
@@ -902,11 +1000,13 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 <tr>
                   <td colSpan="10" className="py-12 text-center text-slate-400 space-y-1">
                     <p className="font-semibold text-slate-300">
-                      {onlyMaterialNo
+                      {isComparisonActive
+                        ? `No other vehicles match Base Model "${activeBaseModel}" and Model Year "${activeModelYear}".`
+                        : onlyMaterialNo
                         ? 'No vehicle records found with a Material Code entered.'
                         : 'No vehicle records found matching your filters.'}
                     </p>
-                    {onlyMaterialNo && (
+                    {onlyMaterialNo && !isComparisonActive && (
                       <p className="text-xs text-slate-500">
                         Turn off the &quot;Material Code: Entered Only&quot; toggle above to view and assign Material Codes to all cars.
                       </p>
@@ -914,51 +1014,49 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                   </td>
                 </tr>
               ) : (
-                displayVehicles.map((v) => {
+                paginatedVehicles.map((v) => {
                   const isSaving = savingRows[v.id];
                   const isSelected = selectedVehicleIds.includes(v.id);
                   const isLimitReached = selectedVehicleIds.length >= 4;
 
-                  const vBaseModel = v.katashiki && v.katashiki.includes('-')
-                    ? v.katashiki.split('-')[0].trim()
-                    : (v.katashiki || '').trim();
-
-                  const isDifferentBaseModel = Boolean(activeBaseModel && vBaseModel !== activeBaseModel);
-                  const isCheckboxDisabled = (!isSelected && isLimitReached) || (!isSelected && isDifferentBaseModel);
-
-                  let checkboxTooltip = 'Select vehicle for multi-car comparison';
-                  if (!isSelected) {
-                    if (isDifferentBaseModel) {
-                      checkboxTooltip = `Not allowed: Different Base Model (${vBaseModel}). Only "${activeBaseModel}" can be compared together.`;
-                    } else if (isLimitReached) {
-                      checkboxTooltip = 'Maximum 4 vehicles allowed for comparison';
-                    }
-                  }
+                  const isCheckboxDisabled = !isSelected && isLimitReached;
+                  const checkboxTooltip = isSelected
+                    ? 'Selected for comparison (click to deselect)'
+                    : isLimitReached
+                    ? 'Maximum 4 vehicles allowed for comparison'
+                    : 'Select vehicle for multi-car comparison';
 
                   return (
                     <tr
                       key={v.id}
                       className={`hover:bg-slate-800/30 transition-colors group ${
-                        isSelected
-                          ? 'bg-emerald-950/20'
-                          : isDifferentBaseModel
-                          ? 'opacity-60'
-                          : ''
+                        isSelected ? 'bg-emerald-950/20' : ''
                       }`}
                     >
-                      {/* Compare Selection Checkbox (Min 2, Max 4 - Strict Same Base Model) */}
-                      <td className="py-3 px-3 text-center">
+                      {/* Compare Selection Checkbox (Min 2, Max 4 - Strict Same Base Model & Same Model Year) */}
+                      <td
+                        className="py-3 px-3 text-center"
+                        onClickCapture={(e) => {
+                          if (isCheckboxDisabled && !isSelected) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (showToast) {
+                              showToast({
+                                type: 'warning',
+                                title: 'Maximum Reached',
+                                message: 'Comparison is limited to a maximum of 4 vehicles.',
+                              });
+                            }
+                          }
+                        }}
+                      >
                         <input
                           type="checkbox"
                           checked={isSelected}
                           disabled={isCheckboxDisabled}
                           onChange={() => handleToggleVehicleSelection(v.id)}
                           className={`w-4 h-4 rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 accent-emerald-500 cursor-pointer ${
-                            isDifferentBaseModel && !isSelected
-                              ? 'opacity-20 cursor-not-allowed'
-                              : isCheckboxDisabled
-                              ? 'opacity-30 cursor-not-allowed'
-                              : ''
+                            isCheckboxDisabled ? 'opacity-30 cursor-not-allowed' : ''
                           }`}
                           title={checkboxTooltip}
                         />
@@ -1032,8 +1130,10 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                       </td>
 
                       {/* Year */}
-                      <td className="py-3 px-3 text-center font-mono text-slate-300 font-semibold text-xs">
-                        {v.model_year}
+                      <td className="py-3 px-3 text-center font-mono font-semibold text-xs">
+                        <span className={isSelected ? 'text-emerald-400 font-bold' : 'text-slate-300'}>
+                          {v.model_year || '—'}
+                        </span>
                       </td>
 
                       {/* Specs */}
@@ -1057,7 +1157,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] font-semibold transition-all"
                         >
                           <Palette size={12} className="text-amber-400" />
-                          <span>{v.colors_count} Paints</span>
+                          <span>{v.colors_count} {v.colors_count === 1 ? 'Color' : 'Colors'}</span>
                         </button>
                       </td>
 
@@ -1127,7 +1227,134 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Bar */}
+        <div className="bg-slate-950/90 border-t border-slate-800/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          {/* Left: Summary info */}
+          <div className="flex items-center gap-2 text-slate-400">
+            <span>
+              Showing{' '}
+              <strong className="text-white">
+                {totalItems === 0
+                  ? 0
+                  : (currentPage - 1) * (pageSize === 'all' ? totalItems : effectivePageSize) + 1}
+              </strong>{' '}
+              to{' '}
+              <strong className="text-white">
+                {pageSize === 'all' ? totalItems : Math.min(currentPage * effectivePageSize, totalItems)}
+              </strong>{' '}
+              of <strong className="text-emerald-400">{totalItems}</strong> vehicle models
+            </span>
+
+            {isComparisonActive && activeBaseModel && (
+              <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-500/30">
+                Filtered to Base: {activeBaseModel} (MY: {activeModelYear})
+              </span>
+            )}
+          </div>
+
+          {/* Right: Controls & Page buttons */}
+          <div className="flex items-center gap-3 shrink-0 flex-wrap sm:flex-nowrap">
+            {/* Rows per page selector */}
+            <div className="flex items-center gap-1.5 text-slate-400">
+              <span className="text-[11px]">Rows per page:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  const val = e.target.value === 'all' ? 'all' : Number(e.target.value);
+                  setPageSize(val);
+                  setCurrentPage(1);
+                }}
+                className="bg-slate-900 border border-slate-700/80 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 font-semibold cursor-pointer"
+              >
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+                <option value="all">All</option>
+              </select>
+            </div>
+
+            {/* Page navigation buttons */}
+            {totalPages > 1 && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(1)}
+                  disabled={currentPage === 1}
+                  className="p-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  title="First Page"
+                >
+                  <ChevronsLeft size={15} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="p-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  title="Previous Page"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+
+                {/* Page numbers */}
+                <div className="flex items-center gap-1 px-1">
+                  {getPageNumbers(currentPage, totalPages).map((p, idx) => {
+                    if (p === '...') {
+                      return (
+                        <span key={`dots-${idx}`} className="px-1 text-slate-500 font-bold">
+                          ...
+                        </span>
+                      );
+                    }
+                    const isCur = p === currentPage;
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setCurrentPage(p)}
+                        className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold transition-all border ${
+                          isCur
+                            ? 'bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-950/40'
+                            : 'bg-slate-900 hover:bg-slate-800 border-slate-700/80 text-slate-300'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="p-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  title="Next Page"
+                >
+                  <ChevronRight size={15} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage(totalPages)}
+                  disabled={currentPage === totalPages}
+                  className="p-1 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                  title="Last Page"
+                >
+                  <ChevronsRight size={15} />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
+
+      {/* Generous bottom spacer when vehicles are selected so floating comparison dock NEVER covers row 4 */}
+      {selectedVehicleIds.length > 0 && (
+        <div className="h-44 w-full pointer-events-none" aria-hidden="true" />
+      )}
 
       {/* Edit Vehicle Metadata Modal */}
       {editingVehicle && typeof document !== 'undefined' && createPortal(
@@ -1285,9 +1512,9 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             dockPos
               ? 'z-[9900]'
               : dockCorner === 'top'
-              ? 'fixed top-4 right-4 z-[9900]'
-              : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9900]'
-          } bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl px-4 py-2.5 shadow-2xl shadow-black/90 flex flex-wrap items-center justify-between gap-3 max-w-[96vw] animate-in slide-in-from-bottom-3 transition-shadow ${
+              ? 'fixed top-20 right-6 z-[9900] max-w-[94vw]'
+              : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9900] max-w-[94vw]'
+          } bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-2.5 shadow-2xl shadow-black/90 flex flex-wrap items-center justify-between gap-3 animate-in slide-in-from-bottom-3 transition-shadow ${
             isDraggingDock ? 'ring-2 ring-emerald-500 shadow-emerald-950/80 cursor-grabbing' : ''
           }`}
         >
@@ -1295,7 +1522,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           <div
             onMouseDown={handleDragStart}
             onTouchStart={handleDragStart}
-            className="cursor-grab active:cursor-grabbing p-1 text-slate-400 hover:text-white shrink-0 rounded-lg hover:bg-slate-800 transition-colors"
+            className="cursor-grab active:cursor-grabbing p-1.5 text-slate-400 hover:text-white shrink-0 rounded-lg hover:bg-slate-800 transition-colors"
             title="Click and drag to move this dock anywhere on screen"
           >
             <GripVertical size={16} />
@@ -1307,69 +1534,96 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               <span className="text-xs font-bold text-white whitespace-nowrap">
                 {selectedVehicleIds.length} of 4 Selected
               </span>
-              {activeBaseModel && (
-                <span className="text-[10px] text-emerald-400 font-mono font-bold tracking-tight">
-                  Base Model: {activeBaseModel}
-                </span>
-              )}
+              <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-tight">
+                {activeBaseModel && (
+                  <span className="text-emerald-400">
+                    Base: {activeBaseModel}
+                  </span>
+                )}
+                {activeModelYear && (
+                  <>
+                    <span className="text-slate-500">•</span>
+                    <span className="text-indigo-300">
+                      MY: {activeModelYear}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Fully visible chips with no overflow clipping */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {selectedVehicleIds.map((id, idx) => {
-              const car = getCarById(id);
-              if (!car) return null;
-              return (
-                <span
-                  key={id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-mono whitespace-nowrap shadow-sm transition-colors"
-                >
-                  <span className="text-[10px] font-bold text-slate-400 font-sans">#{idx + 1}</span>
-                  <span className="font-bold text-emerald-400">{car.katashiki}</span>
-                  {car.sfx && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[11px] border border-amber-500/30">
-                      {car.sfx}
-                    </span>
-                  )}
-                  {car.material_no && (
-                    <span className="text-[10px] text-slate-400 font-mono">
-                      {car.material_no}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleVehicleSelection(id);
-                    }}
-                    className="ml-1 w-4 h-4 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
-                    title="Remove from comparison"
+          {/* Fully visible chips with no overflow clipping (hidden if minimized) */}
+          {!isDockMinimized && (
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap max-h-24 overflow-y-auto">
+              {selectedVehicleIds.map((id, idx) => {
+                const car = getCarById(id);
+                if (!car) return null;
+                return (
+                  <span
+                    key={id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-mono whitespace-nowrap shadow-sm transition-colors"
                   >
-                    ×
-                  </button>
-                </span>
-              );
-            })}
-          </div>
+                    <span className="text-[10px] font-bold text-slate-400 font-sans">#{idx + 1}</span>
+                    <span className="font-bold text-emerald-400">{car.katashiki}</span>
+                    {car.sfx && (
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[11px] border border-amber-500/30">
+                        {car.sfx}
+                      </span>
+                    )}
+                    {car.model_year && (
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold text-[10px] border border-indigo-500/30 font-sans">
+                        MY: {car.model_year}
+                      </span>
+                    )}
+                    {car.material_no && (
+                      <span className="text-[10px] text-slate-400 font-mono">
+                        {car.material_no}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleVehicleSelection(id);
+                      }}
+                      className="ml-1 w-4 h-4 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
+                      title="Remove from comparison"
+                    >
+                      ×
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
 
           <div className="flex items-center gap-2 shrink-0 ml-auto">
+            {/* Minimize / Expand Toggle Button */}
+            <button
+              type="button"
+              onClick={() => setIsDockMinimized((prev) => !prev)}
+              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0"
+              title={isDockMinimized ? 'Expand comparison details' : 'Minimize bar to compact size'}
+            >
+              {isDockMinimized ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+
             {/* Position Toggle Button: Move to Top Corner / Move to Bottom */}
             <button
               type="button"
               onClick={toggleDockCorner}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0 flex items-center gap-1"
-              title={dockCorner === 'bottom' ? 'Dock to Top Corner' : 'Dock to Bottom Center'}
+              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0 flex items-center gap-1.5"
+              title={dockCorner === 'bottom' ? 'Move dock to Top Corner (so table rows below are not covered)' : 'Move dock to Bottom Center'}
             >
               {dockCorner === 'bottom' ? (
                 <>
                   <ArrowUpRight size={13} className="text-emerald-400" />
-                  <span className="text-[11px] hidden sm:inline">Top Corner</span>
+                  <span className="text-[11px] font-bold text-emerald-300">Move to Top</span>
                 </>
               ) : (
                 <>
                   <ArrowDownLeft size={13} className="text-teal-400" />
-                  <span className="text-[11px] hidden sm:inline">Bottom</span>
+                  <span className="text-[11px] font-bold text-teal-300">Move to Bottom</span>
                 </>
               )}
             </button>

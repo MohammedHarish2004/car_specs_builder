@@ -20,6 +20,7 @@ router.get('/vehicles', (req, res) => {
         v.katashiki,
         v.sfx,
         v.model_year,
+        v.material_no,
         v.car_name,
         v.car_description,
         (SELECT COUNT(*) FROM model_specifications s WHERE s.vehicle_model_id = v.id) as spec_count,
