@@ -3,7 +3,7 @@ const BASE_URL = '/api';
 
 export async function apiRequest(endpoint, options = {}) {
   const url = `${BASE_URL}${endpoint}`;
-  const token = localStorage.getItem('arabia_one_token');
+  const token = localStorage.getItem('motospec_token') || localStorage.getItem('arabia_one_token');
 
   const headers = {
     'Content-Type': 'application/json',
@@ -35,6 +35,8 @@ export async function apiRequest(endpoint, options = {}) {
     const data = await res.json();
     if (!res.ok) {
       if (res.status === 401) {
+        localStorage.removeItem('motospec_token');
+        localStorage.removeItem('motospec_user');
         localStorage.removeItem('arabia_one_token');
         localStorage.removeItem('arabia_one_user');
         window.dispatchEvent(new Event('auth:unauthorized'));
@@ -49,6 +51,12 @@ export async function apiRequest(endpoint, options = {}) {
 }
 
 export const api = {
+  // First-Time Installation Setup & Storage Configuration
+  getSetupStatus: () => apiRequest('/setup/status'),
+  browseFolder: () => apiRequest('/setup/browse-folder', { method: 'POST' }),
+  initializeStorage: (data) => apiRequest('/setup/initialize', { method: 'POST', body: JSON.stringify(data) }),
+  updateStorageLocations: (data) => apiRequest('/setup/update', { method: 'PUT', body: JSON.stringify(data) }),
+
   // Authentication & Users
   login: (credentials) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   getMe: () => apiRequest('/auth/me'),
@@ -204,4 +212,15 @@ export const api = {
   getHealth: () => apiRequest('/health'),
   getSystemStats: () => apiRequest('/backup/stats'),
   optimizeDatabase: () => apiRequest('/backup/optimize', { method: 'POST' }),
+
+  // Auto Backup & Daily Tracking
+  getAutoBackupStatus: () => apiRequest('/backup/auto-status'),
+  setAutoBackupFolder: (folderPath) => apiRequest('/backup/set-folder', {
+    method: 'POST',
+    body: JSON.stringify({ folderPath }),
+  }),
+  syncAutoBackupNow: () => apiRequest('/backup/sync-now', {
+    method: 'POST',
+  }),
+  getAutoBackupHistory: () => apiRequest('/backup/history'),
 };

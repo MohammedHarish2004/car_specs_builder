@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Users, 
-  UserPlus, 
-  KeyRound, 
-  Trash2, 
-  ShieldCheck, 
-  ShieldAlert, 
-  Eye, 
-  EyeOff, 
-  Lock, 
-  User, 
-  CheckCircle, 
+import {
+  Users,
+  UserPlus,
+  KeyRound,
+  Trash2,
+  ShieldCheck,
+  ShieldAlert,
+  Eye,
+  EyeOff,
+  Lock,
+  User,
+  CheckCircle,
   AlertCircle,
   RefreshCw,
   Sparkles,
@@ -69,6 +69,17 @@ export default function UserManagement({ showToast }) {
 
   useEffect(() => {
     loadUsers();
+  }, []);
+
+  // Real-time synchronization via WebSocket
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.detail?.entity === 'users') {
+        loadUsers();
+      }
+    };
+    window.addEventListener('app:entity_change', handler);
+    return () => window.removeEventListener('app:entity_change', handler);
   }, []);
 
   // Handle Create User
@@ -205,7 +216,7 @@ export default function UserManagement({ showToast }) {
               </span>
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Manage accounts, roles, and permissions across Arabia One
+              Manage accounts, roles, and permissions across Moto Spec
             </p>
           </div>
         </div>
@@ -341,13 +352,12 @@ export default function UserManagement({ showToast }) {
                     >
                       <td className="py-3.5 px-4 sm:px-6">
                         <div className="flex items-center gap-3">
-                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs uppercase ${
-                            isUserAdmin
+                          <div className={`w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs uppercase ${isUserAdmin
                               ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30'
                               : u.role === 'marketing'
-                              ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-                              : 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30'
-                          }`}>
+                                ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                                : 'bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/30'
+                            }`}>
                             {u.username.charAt(0)}
                           </div>
                           <div>
@@ -521,11 +531,10 @@ export default function UserManagement({ showToast }) {
                   <button
                     type="button"
                     onClick={() => setNewRole('marketing')}
-                    className={`p-3 rounded-xl border text-left transition-all ${
-                      newRole === 'marketing'
+                    className={`p-3 rounded-xl border text-left transition-all ${newRole === 'marketing'
                         ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-300 ring-2 ring-emerald-500/20'
                         : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400'
-                    }`}
+                      }`}
                   >
                     <div className="font-bold text-xs flex items-center gap-1.5">
                       <ShieldCheck size={14} className="text-emerald-500" />
@@ -539,11 +548,10 @@ export default function UserManagement({ showToast }) {
                   <button
                     type="button"
                     onClick={() => setNewRole('sales')}
-                    className={`p-3 rounded-xl border text-left transition-all ${
-                      newRole === 'sales'
+                    className={`p-3 rounded-xl border text-left transition-all ${newRole === 'sales'
                         ? 'bg-blue-50 dark:bg-blue-500/15 border-blue-500 text-blue-800 dark:text-blue-300 ring-2 ring-blue-500/20'
                         : 'bg-slate-50 dark:bg-slate-950 border-slate-300 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-400'
-                    }`}
+                      }`}
                   >
                     <div className="font-bold text-xs flex items-center gap-1.5">
                       <Eye size={14} className="text-blue-500" />

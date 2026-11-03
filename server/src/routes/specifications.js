@@ -258,6 +258,10 @@ router.post('/save', requireWrite, (req, res) => {
 
     transaction();
 
+    if (req.emitChange) {
+      req.emitChange('specifications', 'update', { vehicleId, count: specifications.length });
+    }
+
     res.json({
       success: true,
       message: `Successfully saved ${specifications.length} specifications for ${vehicle.car_name || vehicle.katashiki}.`,
@@ -314,6 +318,10 @@ router.put('/:id', requireWrite, (req, res) => {
 
     const updated = db.prepare('SELECT * FROM model_specifications WHERE id = ?').get(id);
 
+    if (req.emitChange) {
+      req.emitChange('specifications', 'update', updated);
+    }
+
     res.json({
       success: true,
       message: `Updated specification and synced to dictionary.`,
@@ -347,6 +355,10 @@ router.delete('/bulk', requireDelete, (req, res) => {
       }
     })();
 
+    if (req.emitChange) {
+      req.emitChange('specifications', 'delete', { ids, count: specs.length });
+    }
+
     res.json({
       success: true,
       deletedCount: specs.length,
@@ -375,6 +387,10 @@ router.delete('/:id', requireDelete, (req, res) => {
         WHERE vehicle_model_id = ? AND option_code = ? AND option_value = ?
       `).run(spec.vehicle_model_id, spec.option_code, spec.option_value);
     })();
+
+    if (req.emitChange) {
+      req.emitChange('specifications', 'delete', { id, spec });
+    }
 
     res.json({
       success: true,
@@ -551,6 +567,10 @@ router.post('/compare/save', requireWrite, (req, res) => {
     });
 
     transaction();
+
+    if (req.emitChange) {
+      req.emitChange('specifications', 'update', { vehicleId, count: specifications.length });
+    }
 
     res.json({
       success: true,

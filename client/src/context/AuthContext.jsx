@@ -6,7 +6,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
-      const savedUser = localStorage.getItem('arabia_one_user');
+      const savedUser = localStorage.getItem('motospec_user') || localStorage.getItem('arabia_one_user');
       return savedUser ? JSON.parse(savedUser) : null;
     } catch {
       return null;
@@ -14,7 +14,7 @@ export function AuthProvider({ children }) {
   });
 
   const [token, setToken] = useState(() => {
-    return localStorage.getItem('arabia_one_token') || null;
+    return localStorage.getItem('motospec_token') || localStorage.getItem('arabia_one_token') || null;
   });
 
   const [loading, setLoading] = useState(true);
@@ -30,7 +30,7 @@ export function AuthProvider({ children }) {
         const res = await api.getMe();
         if (res.success && res.user) {
           setUser(res.user);
-          localStorage.setItem('arabia_one_user', JSON.stringify(res.user));
+          localStorage.setItem('motospec_user', JSON.stringify(res.user));
         } else {
           logout();
         }
@@ -57,8 +57,8 @@ export function AuthProvider({ children }) {
     if (res.success && res.token && res.user) {
       setToken(res.token);
       setUser(res.user);
-      localStorage.setItem('arabia_one_token', res.token);
-      localStorage.setItem('arabia_one_user', JSON.stringify(res.user));
+      localStorage.setItem('motospec_token', res.token);
+      localStorage.setItem('motospec_user', JSON.stringify(res.user));
       return res.user;
     }
     throw new Error(res.error || 'Authentication failed');
@@ -67,6 +67,8 @@ export function AuthProvider({ children }) {
   const logout = useCallback(() => {
     setUser(null);
     setToken(null);
+    localStorage.removeItem('motospec_token');
+    localStorage.removeItem('motospec_user');
     localStorage.removeItem('arabia_one_token');
     localStorage.removeItem('arabia_one_user');
   }, []);

@@ -1,5 +1,6 @@
 # Dependencies
 node_modules
+bin/
 .pnp
 .pnp.js
 
@@ -24,6 +25,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 # Database & runtime data (ignored everywhere across the project)
+storage-config.json
 *.sqlite
 *.sqlite3
 *.sqlite-wal

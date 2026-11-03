@@ -158,6 +158,10 @@ router.post('/create-color', requireWrite, (req, res) => {
 
     const created = db.prepare('SELECT * FROM vehicle_colors WHERE id = ?').get(result.lastInsertRowid);
 
+    if (req.emitChange) {
+      req.emitChange('colors', 'create', created);
+    }
+
     res.json({
       success: true,
       message: `Created colour "${colorNameTrimmed}". You can now upload images for this colour.`,
@@ -236,6 +240,10 @@ router.put('/rename-color/:colorId', requireWrite, (req, res) => {
 
     const updated = db.prepare('SELECT * FROM vehicle_colors WHERE id = ?').get(colorId);
 
+    if (req.emitChange) {
+      req.emitChange('colors', 'update', updated);
+    }
+
     res.json({
       success: true,
       message: `Renamed colour to "${newName}".`,
@@ -271,6 +279,10 @@ router.delete('/delete-color/:colorId', requireDelete, (req, res) => {
     // Delete color (cascades to vehicle_color_images in schema)
     db.prepare('DELETE FROM vehicle_color_images WHERE vehicle_color_id = ?').run(colorId);
     db.prepare('DELETE FROM vehicle_colors WHERE id = ?').run(colorId);
+
+    if (req.emitChange) {
+      req.emitChange('colors', 'delete', { colorId, color });
+    }
 
     res.json({
       success: true,
@@ -386,6 +398,10 @@ router.post('/upload-images', requireWrite, upload.array('images', 20), (req, re
 
     transaction();
 
+    if (req.emitChange) {
+      req.emitChange('colors', 'update', { colorId: colorId, images: inserted });
+    }
+
     res.json({
       success: true,
       message: `Uploaded ${inserted.length} image(s) for colour "${colorInfo.color_name}".`,
@@ -435,6 +451,10 @@ router.delete('/image/:imageId', requireDelete, (req, res) => {
       });
     })();
 
+    if (req.emitChange) {
+      req.emitChange('colors', 'delete', { imageId, colorId: img.vehicle_color_id });
+    }
+
     res.json({
       success: true,
       message: 'Image deleted successfully.'
@@ -476,6 +496,10 @@ router.put('/reorder-images', requireWrite, (req, res) => {
       ORDER BY display_order ASC
     `).all(vehicle_color_id);
 
+    if (req.emitChange) {
+      req.emitChange('colors', 'update', { vehicle_color_id, reorder: true });
+    }
+
     res.json({
       success: true,
       message: 'Image display order updated successfully.',
@@ -511,6 +535,10 @@ router.put('/reorder-colors', requireWrite, (req, res) => {
         updateStmt.run(orderVal, item.id, vehicle_model_id);
       });
     })();
+
+    if (req.emitChange) {
+      req.emitChange('colors', 'update', { vehicle_model_id, reorderColors: true });
+    }
 
     res.json({
       success: true,

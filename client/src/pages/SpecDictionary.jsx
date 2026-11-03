@@ -89,6 +89,17 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     loadDictionary();
   }, [search, selectedType]);
 
+  // Real-time synchronization via WebSocket
+  useEffect(() => {
+    const handler = (e) => {
+      if (['dictionary', 'specifications', 'excel'].includes(e.detail?.entity)) {
+        loadDictionary();
+      }
+    };
+    window.addEventListener('app:entity_change', handler);
+    return () => window.removeEventListener('app:entity_change', handler);
+  }, []);
+
   // Up / Down arrow keyboard navigation for dictionary items
   const focusDictionaryRow = (targetIndex) => {
     if (!items || items.length === 0) return;
@@ -573,7 +584,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           className={`overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 focus:outline-none focus:ring-1 focus:ring-purple-500/30 ${isFullScreen ? 'max-h-[calc(100vh-230px)]' : 'max-h-[620px]'} overflow-y-auto`}
         >
           <table className="w-full min-w-[850px] text-left text-xs">
-            <thead className="bg-slate-900/90 text-slate-400 text-[11px] uppercase tracking-wider sticky top-0 z-10 border-b border-slate-800">
+            <thead className="bg-slate-900/90 text-slate-400 text-[11px] uppercase tracking-wider  z-10 border-b border-slate-800">
               <tr>
                 {canDelete && (
                   <th className="py-3 px-3 w-10 text-center shrink-0">

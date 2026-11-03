@@ -54,7 +54,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
   const magicMessages = [
     "Gathering technical specifications & options...",
     "Rendering high-definition vehicle colour photos...",
-    "Applying Arabia One automotive branding...",
+    "Applying Moto Spec automotive branding...",
     "Formatting pixel-perfect curved spec tables...",
     "Finalizing print-ready document...",
   ];
@@ -94,7 +94,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
         setCarName(res.vehicle.car_name || '');
         setCarDescription(
           res.vehicle.car_description ||
-            `Model Year ${res.vehicle.model_year}`
+          `Model Year ${res.vehicle.model_year}`
         );
 
         // Pre-select all colors that have images
@@ -450,14 +450,13 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                   <button
                     type="button"
                     onClick={() => setIncludeLogo(!includeLogo)}
-                    className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border transition-all ${
-                      includeLogo
+                    className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border transition-all ${includeLogo
                         ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 shadow-sm'
                         : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-slate-200'
-                    }`}
-                    title="Toggle Arabia One company logo on generated PDF"
+                      }`}
+                    title="Toggle Moto Spec company logo on generated PDF"
                   >
-                    <span>{includeLogo ? '✓ With Arabia One Logo' : '✕ Without Logo (Unbranded)'}</span>
+                    <span>{includeLogo ? '✓ With Moto Spec Logo' : '✕ Without Logo (Unbranded)'}</span>
                   </button>
 
                   {/* Quick Select / Disable All Buttons */}
@@ -571,11 +570,10 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                         <div
                           key={col.id}
                           onClick={() => handleToggleColor(col.id)}
-                          className={`p-3.5 rounded-xl border transition-all cursor-pointer select-none ${
-                            isChecked
+                          className={`p-3.5 rounded-xl border transition-all cursor-pointer select-none ${isChecked
                               ? 'bg-teal-500/10 border-teal-500/40 shadow-sm shadow-teal-500/10 ring-1 ring-teal-500/20'
                               : 'bg-slate-900/60 border-slate-800 hover:border-slate-700 text-slate-400 opacity-70 hover:opacity-100'
-                          }`}
+                            }`}
                         >
                           <div className="flex items-center justify-between mb-2">
                             <label className="flex items-center gap-2.5 cursor-pointer pointer-events-none">
@@ -590,11 +588,10 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                               </span>
                             </label>
                             <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                col.image_count > 0
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${col.image_count > 0
                                   ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
                                   : 'bg-slate-800 text-slate-500'
-                              }`}
+                                }`}
                             >
                               {col.image_count} {col.image_count === 1 ? 'image' : 'images'}
                             </span>
@@ -706,7 +703,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                 <div className="flex justify-between">
                   <span className="text-slate-400">Branding:</span>
                   <span className={`font-semibold ${includeLogo ? 'text-emerald-400' : 'text-slate-400'}`}>
-                    {includeLogo ? 'With Arabia One Logo' : 'Without Logo (Unbranded)'}
+                    {includeLogo ? 'With Moto Spec Logo' : 'Without Logo (Unbranded)'}
                   </span>
                 </div>
               </div>
@@ -840,7 +837,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                 />
               </div>
               <div className="flex justify-between text-[10px] font-mono text-slate-400">
-                <span>Arabia One PDF Engine</span>
+                <span>Moto Spec PDF Engine</span>
                 <span>A4 Portrait Spec</span>
               </div>
             </div>

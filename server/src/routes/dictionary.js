@@ -109,6 +109,10 @@ router.post('/', requireWrite, (req, res) => {
       WHERE option_code = ? AND option_value = ?
     `).get(optCode, optVal);
 
+    if (req.emitChange) {
+      req.emitChange('dictionary', 'create', saved);
+    }
+
     res.json({
       success: true,
       message: `Successfully saved dictionary rule for ${optCode} - ${optVal}.`,
@@ -143,6 +147,10 @@ router.put('/:id', requireWrite, (req, res) => {
 
     const updated = db.prepare('SELECT * FROM specification_dictionary WHERE id = ?').get(id);
 
+    if (req.emitChange) {
+      req.emitChange('dictionary', 'update', updated);
+    }
+
     res.json({
       success: true,
       message: 'Dictionary rule updated.',
@@ -167,6 +175,10 @@ router.delete('/bulk', requireDelete, (req, res) => {
     const stmt = db.prepare(`DELETE FROM specification_dictionary WHERE id IN (${placeholders})`);
     const info = stmt.run(...ids);
 
+    if (req.emitChange) {
+      req.emitChange('dictionary', 'delete', { ids, count: info.changes });
+    }
+
     res.json({
       success: true,
       deletedCount: info.changes,
@@ -182,6 +194,10 @@ router.delete('/all', requireDelete, (req, res) => {
   try {
     const db = getDatabase();
     const info = db.prepare('DELETE FROM specification_dictionary').run();
+
+    if (req.emitChange) {
+      req.emitChange('dictionary', 'delete', { all: true, count: info.changes });
+    }
 
     res.json({
       success: true,
@@ -205,6 +221,10 @@ router.delete('/:id', requireDelete, (req, res) => {
     }
 
     db.prepare('DELETE FROM specification_dictionary WHERE id = ?').run(id);
+
+    if (req.emitChange) {
+      req.emitChange('dictionary', 'delete', { id, item: existing });
+    }
 
     res.json({
       success: true,
@@ -248,6 +268,11 @@ router.post('/sync-to-specifications', requireWrite, (req, res) => {
 
       return updatedCount.changes;
     })();
+
+    if (req.emitChange) {
+      req.emitChange('dictionary', 'update', { syncedCount: result });
+      req.emitChange('specifications', 'update', { syncedCount: result });
+    }
 
     res.json({
       success: true,

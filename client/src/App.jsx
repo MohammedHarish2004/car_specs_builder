@@ -18,8 +18,11 @@ import VehicleColorImages from './pages/VehicleColorImages';
 import PdfGenerator from './pages/PdfGenerator';
 import UserManagement from './pages/UserManagement';
 import SettingsPage from './pages/Settings';
+import AutoBackupModal from './components/AutoBackupModal';
+import motoSpecLogo from './assets/moto_spec_white.png';
 
 import { api } from './api/client';
+import { subscribeToEntity } from './api/socket';
 
 export default function App() {
   const { isAuthenticated, loading, isAdmin, canEdit } = useAuth();
@@ -40,6 +43,7 @@ export default function App() {
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
+  const [showAutoBackupModal, setShowAutoBackupModal] = useState(false);
 
   // Dark / White Theme State with LocalStorage Persistence
   const [theme, setTheme] = useState(() => {
@@ -101,6 +105,23 @@ export default function App() {
     }
   }, [isAuthenticated]);
 
+  // Real-time WebSocket synchronization across all LAN and desktop clients
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const unsubscribe = subscribeToEntity('*', (payload) => {
+      // Refresh dashboard counters & recent items in real-time
+      fetchDashboardData();
+
+      // Dispatch global window event so active pages update in real-time
+      window.dispatchEvent(new CustomEvent('app:entity_change', { detail: payload }));
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [isAuthenticated]);
+
   const handleTabChange = (tab) => {
     navigate(tab === 'dashboard' ? '/dashboard' : `/${tab}`);
   };
@@ -121,7 +142,7 @@ export default function App() {
       case 'pdf-generator': return 'Customer Specification PDF Generator';
       case 'users': return 'User Management & Access Control';
       case 'settings': return 'System Settings & Backups';
-      default: return 'Arabia One Car Spec Builder';
+      default: return 'Moto Spec Car Spec Builder';
     }
   };
 
@@ -139,13 +160,20 @@ export default function App() {
   // Loading screen while verifying initial session
   if (loading) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-white font-sans">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center font-black text-2xl shadow-2xl shadow-emerald-500/25 animate-pulse mb-4">
-          A1
+      <div className="fixed inset-0 flex flex-col items-center justify-center bg-slate-950 text-white font-sans selection:bg-blue-600 selection:text-white z-50">
+        <div className="flex flex-col items-center justify-center animate-in fade-in zoom-in-95 duration-300">
+          <img
+            src={motoSpecLogo}
+            alt="MotoSpec"
+            className="h-20 sm:h-24 w-auto max-w-[280px] sm:max-w-[340px] object-contain drop-shadow-[0_0_35px_rgba(37,99,235,0.45)] animate-pulse"
+          />
+          <div className="flex items-center gap-2.5 mt-8">
+            <div className="w-2 h-2 rounded-full bg-blue-500 animate-ping"></div>
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+              Loading MotoSpec...
+            </p>
+          </div>
         </div>
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-          Loading Arabia One...
-        </p>
       </div>
     );
   }
@@ -196,6 +224,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={handleToggleTheme}
           onOpenChangePassword={() => setShowChangePasswordModal(true)}
+          onOpenAutoBackup={() => setShowAutoBackupModal(true)}
         />
 
         {/* Page Container with React Router */}
@@ -203,123 +232,124 @@ export default function App() {
           <div className="w-full">
             <ErrorBoundary>
               <Routes>
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/login" element={<Navigate to="/dashboard" replace />} />
-              <Route
-                path="/dashboard"
-                element={
-                  <Dashboard
-                    stats={stats}
-                    recentImports={recentImports}
-                    recentPdfs={recentPdfs}
-                    onNavigate={handleTabChange}
-                    onRefresh={fetchDashboardData}
-                    isFullScreen={isFullScreen}
-                  />
-                }
-              />
-              <Route
-                path="/excel-import"
-                element={
-                  canEdit ? (
-                    <ExcelImport
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+                <Route
+                  path="/dashboard"
+                  element={
+                    <Dashboard
+                      stats={stats}
+                      recentImports={recentImports}
+                      recentPdfs={recentPdfs}
                       onNavigate={handleTabChange}
-                      showToast={showToast}
-                      onImportSuccess={fetchDashboardData}
+                      onRefresh={fetchDashboardData}
                       isFullScreen={isFullScreen}
                     />
-                  ) : (
-                    <Navigate to="/vehicles" replace />
-                  )
-                }
-              />
-              <Route
-                path="/vehicles"
-                element={
-                  <VehicleModels
-                    onSelectVehicle={handleSelectVehicle}
-                    showToast={showToast}
-                    isFullScreen={isFullScreen}
-                  />
-                }
-              />
-              <Route
-                path="/spec-master"
-                element={
-                  <ModelSpecMaster
-                    selectedVehicle={selectedVehicle}
-                    onNavigate={handleTabChange}
-                    showToast={showToast}
-                    isFullScreen={isFullScreen}
-                  />
-                }
-              />
-              <Route
-                path="/dictionary"
-                element={
-                  <SpecDictionary
-                    showToast={showToast}
-                    isFullScreen={isFullScreen}
-                  />
-                }
-              />
-              <Route
-                path="/color-images"
-                element={
-                  canEdit ? (
-                    <VehicleColorImages
+                  }
+                />
+                <Route
+                  path="/excel-import"
+                  element={
+                    canEdit ? (
+                      <ExcelImport
+                        onNavigate={handleTabChange}
+                        showToast={showToast}
+                        onImportSuccess={fetchDashboardData}
+                        isFullScreen={isFullScreen}
+                      />
+                    ) : (
+                      <Navigate to="/vehicles" replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/vehicles"
+                  element={
+                    <VehicleModels
+                      onSelectVehicle={handleSelectVehicle}
+                      showToast={showToast}
+                      isFullScreen={isFullScreen}
+                    />
+                  }
+                />
+                <Route
+                  path="/spec-master"
+                  element={
+                    <ModelSpecMaster
+                      selectedVehicle={selectedVehicle}
+                      onNavigate={handleTabChange}
+                      showToast={showToast}
+                      isFullScreen={isFullScreen}
+                    />
+                  }
+                />
+                <Route
+                  path="/dictionary"
+                  element={
+                    <SpecDictionary
+                      showToast={showToast}
+                      isFullScreen={isFullScreen}
+                    />
+                  }
+                />
+                <Route
+                  path="/color-images"
+                  element={
+                    canEdit ? (
+                      <VehicleColorImages
+                        selectedVehicle={selectedVehicle}
+                        showToast={showToast}
+                        onNavigate={handleTabChange}
+                        onSelectVehicle={handleSelectVehicle}
+                        isFullScreen={isFullScreen}
+                      />
+                    ) : (
+                      <Navigate to="/vehicles" replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/pdf-generator"
+                  element={
+                    <PdfGenerator
                       selectedVehicle={selectedVehicle}
                       showToast={showToast}
                       onNavigate={handleTabChange}
-                      onSelectVehicle={handleSelectVehicle}
                       isFullScreen={isFullScreen}
                     />
-                  ) : (
-                    <Navigate to="/vehicles" replace />
-                  )
-                }
-              />
-              <Route
-                path="/pdf-generator"
-                element={
-                  <PdfGenerator
-                    selectedVehicle={selectedVehicle}
-                    showToast={showToast}
-                    onNavigate={handleTabChange}
-                    isFullScreen={isFullScreen}
-                  />
-                }
-              />
-              <Route
-                path="/users"
-                element={
-                  isAdmin ? (
-                    <UserManagement
-                      showToast={showToast}
-                    />
-                  ) : (
-                    <Navigate to="/dashboard" replace />
-                  )
-                }
-              />
-              <Route
-                path="/settings"
-                element={
-                  canEdit ? (
-                    <SettingsPage
-                      showToast={showToast}
-                      onRefreshAll={fetchDashboardData}
-                      isFullScreen={isFullScreen}
-                    />
-                  ) : (
-                    <Navigate to="/dashboard" replace />
-                  )
-                }
-              />
-              {/* Fallback route */}
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
-          </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/users"
+                  element={
+                    isAdmin ? (
+                      <UserManagement
+                        showToast={showToast}
+                      />
+                    ) : (
+                      <Navigate to="/dashboard" replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/settings"
+                  element={
+                    canEdit ? (
+                      <SettingsPage
+                        showToast={showToast}
+                        onRefreshAll={fetchDashboardData}
+                        isFullScreen={isFullScreen}
+                        onOpenAutoBackup={() => setShowAutoBackupModal(true)}
+                      />
+                    ) : (
+                      <Navigate to="/dashboard" replace />
+                    )
+                  }
+                />
+                {/* Fallback route */}
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
+              </Routes>
+            </ErrorBoundary>
           </div>
         </main>
       </div>
@@ -328,6 +358,13 @@ export default function App() {
       <ChangePasswordModal
         isOpen={showChangePasswordModal}
         onClose={() => setShowChangePasswordModal(false)}
+        showToast={showToast}
+      />
+
+      {/* Auto Backup & Daily Sync Tracking Modal */}
+      <AutoBackupModal
+        isOpen={showAutoBackupModal}
+        onClose={() => setShowAutoBackupModal(false)}
         showToast={showToast}
       />
 

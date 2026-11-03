@@ -119,6 +119,20 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
     loadVehicles();
   }, []);
 
+  // Real-time synchronization via WebSocket
+  useEffect(() => {
+    const handler = (e) => {
+      if (['colors', 'vehicles'].includes(e.detail?.entity)) {
+        if (currentVehicleId) {
+          loadVehicleColors(currentVehicleId);
+        }
+        loadVehicles();
+      }
+    };
+    window.addEventListener('app:entity_change', handler);
+    return () => window.removeEventListener('app:entity_change', handler);
+  }, [currentVehicleId]);
+
   useEffect(() => {
     if (selectedVehicle) {
       setCurrentVehicleId(selectedVehicle.id);

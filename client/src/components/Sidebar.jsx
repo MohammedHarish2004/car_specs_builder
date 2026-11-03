@@ -15,6 +15,8 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import logo from '../assets/moto_spec_white.png';
+import darklogo from '../assets/moto_spec_black.png'; 
 
 export default function Sidebar({
   activeTab,
@@ -48,25 +50,15 @@ export default function Sidebar({
 
       {/* Sidebar Container: Fixed slide-over drawer on mobile, static on desktop */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 flex flex-col h-full shadow-2xl transition-transform duration-300 select-none md:relative md:w-64 md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800  flex flex-col h-full shadow-2xl transition-transform duration-300 select-none md:relative md:w-64 md:translate-x-0 ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-950/70 backdrop-blur shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-400 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-white font-bold text-lg shrink-0">
-              A1
-            </div>
-            <div>
-              <h1 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-1.5">
-                <span className="text-slate-900 dark:text-white font-extrabold brand-title-text">Arabia One</span>
-                <span className="text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/20">
-                  SPEC
-                </span>
-              </h1>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">Enterprise Spec Engine</p>
-            </div>
+        <div className="h-20 flex items-center justify-between px-3 border-b border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-950/70 backdrop-blur shrink-0">
+          <div className="flex items-center justify-center w-full h-full p-1.5">
+            <img src={darklogo} alt="MotoSpec" className="w-full h-full object-contain block dark:hidden" />
+            <img src={logo} alt="MotoSpec" className="w-full h-full object-contain hidden dark:block" />
           </div>
 
           {/* Close button on mobile */}
@@ -137,7 +129,7 @@ export default function Sidebar({
             <div className="flex items-center justify-between text-[11px] font-medium text-slate-700 dark:text-slate-300 mb-1.5">
               <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-semibold">
                 <Database size={13} className="text-emerald-600 dark:text-emerald-400" />
-                SQLite3 Storage
+                Active Storage
               </span>
               <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 ring-2 ring-emerald-400/20 animate-pulse"></span>
             </div>

@@ -99,6 +99,14 @@ router.post('/import', upload.single('file'), (req, res) => {
       req.file.size
     );
 
+    if (req.emitChange) {
+      req.emitChange('excel', 'import', importResult);
+      req.emitChange('vehicles', 'create', importResult);
+      req.emitChange('specifications', 'create', importResult);
+      req.emitChange('dictionary', 'create', importResult);
+      req.emitChange('dashboard', 'update');
+    }
+
     res.json({
       success: true,
       data: importResult,

@@ -207,6 +207,11 @@ router.put('/:id', requireWrite, (req, res) => {
       car_description !== undefined ? car_description : null,
       req.params.id
     );
+
+    if (req.emitChange) {
+      req.emitChange('vehicles', 'update', { id: req.params.id, model_year, katashiki, sfx, material_no, car_name, car_description });
+    }
+
     res.json({ success: true, message: 'Vehicle updated successfully' });
   } catch (err) {
     if (err.message.includes('UNIQUE constraint failed')) {
@@ -240,6 +245,11 @@ router.patch('/:id/car-details', requireWrite, (req, res) => {
     );
 
     const updated = db.prepare('SELECT * FROM vehicle_models WHERE id = ?').get(req.params.id);
+
+    if (req.emitChange) {
+      req.emitChange('vehicles', 'update', updated);
+    }
+
     res.json({ success: true, message: 'Car details saved successfully', vehicle: updated });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -344,6 +354,10 @@ router.delete('/:id', requireDelete, (req, res) => {
     });
 
     deleteTx();
+
+    if (req.emitChange) {
+      req.emitChange('vehicles', 'delete', { id: vehicleId, vehicle });
+    }
 
     res.json({
       success: true,

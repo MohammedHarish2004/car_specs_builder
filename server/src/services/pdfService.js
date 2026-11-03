@@ -390,7 +390,7 @@ export function buildSpecSheetHtml({
   // Helper for 2-column feature grids inside a seamlessly curved card
   const renderFeaturesTwoCol = (title, specs) => {
     if (!specs || specs.length === 0) return '';
-    
+
     // Pair up items into 2 columns
     const rows = [];
     for (let i = 0; i < specs.length; i += 2) {
@@ -503,7 +503,7 @@ export function buildSpecSheetHtml({
     .car-subtitle {
       font-size: 11px;
       font-weight: 600;
-      color: #556b1f; /* Olive green matching Arabia One logo */
+      color: #556b1f; /* Olive green matching Moto Spec logo */
       line-height: 1.35;
       margin-bottom: 4px;
       max-width: 95%;
@@ -771,7 +771,7 @@ export function buildSpecSheetHtml({
     .left-col.highlighted-feature,
     .right-col.highlighted-feature,
     .highlighted-spec-key {
-      border-left: 4px solid #526e17 !important; /* Elegant Arabia One Olive accent border */
+      border-left: 4px solid #526e17 !important; /* Elegant Moto Spec Olive accent border */
       padding-left: 12px !important;
     }
     .highlighted-text {
@@ -845,7 +845,7 @@ export function buildSpecSheetHtml({
 
       <div class="header-right">
         ${includeLogo && logoDataUrl ? `
-          <img src="${logoDataUrl}" alt="Arabia One" class="company-logo" />
+          <img src="${logoDataUrl}" alt="Moto Spec" class="company-logo" />
         ` : ''}
       </div>
     </header>

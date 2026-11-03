@@ -58,7 +58,7 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
     <div className="space-y-6 animate-in fade-in duration-200">
       {/* Top Banner / Welcome */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-50 via-slate-50 to-teal-50 dark:from-slate-900 dark:via-slate-800 dark:to-emerald-950/40 border border-emerald-200/80 dark:border-slate-800 p-7 shadow-lg dark:shadow-xl">
-        <div className="relative z-10 max-w-2xl">
+        <div className="relative z-0 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-semibold mb-3">
             <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse"></span>
             Automotive Spec Intelligence Engine
@@ -148,11 +148,11 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
                 </p>
                 <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
                   <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                    <div className="font-semibold text-emerald-300">Matrix Auto-Detection</div>
+                    <div className="font-semibold text-emerald-400">Matrix Auto-Detection</div>
                     <div className="text-[10px] text-slate-400">IMV3 horizontal variant mapping</div>
                   </div>
                   <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                    <div className="font-semibold text-emerald-300">Uppercase Description</div>
+                    <div className="font-semibold text-emerald-400">Uppercase Description</div>
                     <div className="text-[10px] text-slate-400">Standardized customer labels</div>
                   </div>
                 </div>
@@ -232,15 +232,15 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
 
             <div className="mt-4 space-y-3">
               <p className="text-xs text-slate-300 leading-relaxed">
-                Generate high-resolution customer specification sheets on-demand matching Arabia One dealer standards. Documents are created on-the-fly whenever needed.
+                Generate high-resolution customer specification sheets on-demand matching Moto Spec dealer standards. Documents are created on-the-fly whenever needed.
               </p>
               <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
                 <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                  <div className="font-semibold text-teal-300">3 or 6 Images / Row</div>
+                  <div className="font-semibold text-teal-400">3 or 6 Images / Row</div>
                   <div className="text-[10px] text-slate-400">Customizable photo grid layout</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">
-                  <div className="font-semibold text-teal-300">A4 Portrait Standard</div>
+                  <div className="font-semibold text-teal-400">A4 Portrait Standard</div>
                   <div className="text-[10px] text-slate-400">Automotive print-ready margins</div>
                 </div>
               </div>

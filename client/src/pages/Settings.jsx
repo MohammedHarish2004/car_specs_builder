@@ -16,8 +16,10 @@ import {
   Zap
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
-export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = false }) {
+export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = false, onOpenAutoBackup }) {
+  const { isAdmin } = useAuth();
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState(null);
   const [backingUp, setBackingUp] = useState(false);
@@ -27,7 +29,7 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
     try {
       setLoading(true);
       const res = await api.getSystemStats();
-      if (res.success) {
+      if (res.success && res.stats) {
         setStats(res.stats);
       }
     } catch (err) {
@@ -47,7 +49,9 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
   const handleBackup = async () => {
     try {
       setBackingUp(true);
-      window.location.href = '/api/backup/download';
+      const token = localStorage.getItem('motospec_token') || localStorage.getItem('arabia_one_token');
+      const downloadUrl = token ? `/api/backup/download?token=${encodeURIComponent(token)}` : '/api/backup/download';
+      window.location.href = downloadUrl;
       if (showToast) {
         showToast({
           type: 'success',
@@ -134,17 +138,12 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <h4 className="text-sm font-bold text-slate-900 dark:text-white">SQLite3 Database Engine</h4>
-                  <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100/80 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold border border-emerald-300 dark:border-emerald-500/30">
-                    <CheckCircle2 size={11} /> WAL Mode Active
-                  </span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Storage location: <code className="text-emerald-800 dark:text-emerald-400 font-mono text-[11px] bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800">data/car_spec.sqlite</code>
+                  Database File: <code className="text-emerald-800 dark:text-emerald-400 font-mono text-[11px] bg-slate-100 dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-800 break-all">{stats?.dbPath || 'car_spec.sqlite'}</code>
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-slate-600 dark:text-slate-400">
                   <span>Database Size: <strong className="text-slate-900 dark:text-slate-100 font-mono font-extrabold">{formatBytes(stats?.dbSize)}</strong></span>
-                  <span>•</span>
-                  <span>Foreign Keys: <strong className="text-emerald-800 dark:text-emerald-400 font-bold">Enabled</strong></span>
                 </div>
               </div>
             </div>
@@ -172,8 +171,13 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
                 <p className="text-xs text-slate-600 dark:text-slate-400">
                   Bundles the entire SQLite database file and all vehicle colour render images into a portable, compressed archive.
                 </p>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-                  Includes: <span className="text-slate-800 dark:text-slate-300 font-medium">car_spec.sqlite + uploads/</span>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 space-y-0.5">
+                  <div>Includes: <span className="text-slate-800 dark:text-slate-300 font-medium">SQLite Database + Vehicle Renders</span></div>
+                  {stats?.uploadsDir && (
+                    <div className="text-[10px] text-slate-500 font-mono">
+                      Uploads Directory: <code className="text-blue-600 dark:text-blue-400 break-all">{stats.uploadsDir}</code>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -187,6 +191,76 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
               <Download size={14} className={backingUp ? 'animate-bounce' : ''} style={{ color: '#ffffff', stroke: '#ffffff' }} />
               <span style={{ color: '#ffffff' }}>{backingUp ? 'Compiling Archive...' : 'Download Full Backup ZIP'}</span>
             </button>
+          </div>
+
+          {/* Auto Backup & Daily Sync Tracking Card */}
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 shrink-0 mt-0.5">
+                <SettingsIcon size={22} />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">Auto Backup & Daily Sync Tracking</h4>
+                  <span className="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-100/80 dark:bg-blue-500/10 text-blue-800 dark:text-blue-300 text-[10px] font-bold border border-blue-300 dark:border-blue-500/30">
+                    Runs Daily at 12:00 AM
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Select a backup destination folder. The root SQLite database and all vehicle images in <code>uploads/</code> are synchronized automatically every night with daily change tracking.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onOpenAutoBackup}
+              className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 !text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shrink-0 shadow-lg shadow-blue-900/30 active:scale-98"
+              style={{ color: '#ffffff' }}
+            >
+              <HardDrive size={14} style={{ color: '#ffffff', stroke: '#ffffff' }} />
+              <span style={{ color: '#ffffff' }}>Manage Auto Backup</span>
+            </button>
+          </div>
+
+          {/* Active Storage Directory & Uploads (Permanent & Locked on Installation) */}
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+                  <HardDrive size={22} />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">Active Storage Directory</h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Storage location is configured during installation and permanently locked.
+                  </p>
+                </div>
+              </div>
+              <span className="self-start sm:self-auto px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-semibold border border-slate-300 dark:border-slate-700 flex items-center gap-1.5 shrink-0 shadow-sm">
+                🔒 Permanent (Locked)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                  SQLite Database File
+                </span>
+                <code className="text-xs font-mono text-emerald-600 dark:text-emerald-400 break-all select-all font-semibold">
+                  {stats?.dbPath || 'car_spec.sqlite'}
+                </code>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
+                  Uploads Directory
+                </span>
+                <code className="text-xs font-mono text-blue-600 dark:text-blue-400 break-all select-all font-semibold">
+                  {stats?.uploadsDir || 'uploads'}
+                </code>
+              </div>
+            </div>
           </div>
         </div>
       </div>

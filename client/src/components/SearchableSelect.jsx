@@ -3,7 +3,7 @@ import Select from 'react-select';
 
 /**
  * Reusable Searchable Select Component powered by react-select
- * Styled cleanly to match the Arabia One dark theme
+ * Styled cleanly to match the Moto Spec dark theme
  */
 export default function SearchableSelect({
   options = [],
@@ -53,6 +53,9 @@ export default function SearchableSelect({
       ...base,
       color: isLight ? '#0f172a' : '#ffffff',
       fontWeight: '600',
+      width: 'calc(100% - 8px)',
+      display: 'flex',
+      alignItems: 'center',
     }),
     placeholder: (base) => ({
       ...base,
@@ -102,13 +105,13 @@ export default function SearchableSelect({
       backgroundColor: state.isSelected
         ? '#059669'
         : state.isFocused
-        ? (isLight ? '#f1f5f9' : '#1e293b')
-        : 'transparent',
+          ? (isLight ? '#f1f5f9' : '#1e293b')
+          : 'transparent',
       color: state.isSelected
         ? '#ffffff'
         : state.isFocused
-        ? (isLight ? '#0f172a' : '#f8fafc')
-        : (isLight ? '#334155' : '#cbd5e1'),
+          ? (isLight ? '#0f172a' : '#f8fafc')
+          : (isLight ? '#334155' : '#cbd5e1'),
       fontSize: '0.75rem',
       fontWeight: state.isSelected ? '700' : '500',
       fontFamily: isMono

@@ -135,6 +135,11 @@ router.post('/generate', async (req, res) => {
       selectedColorIds,
     });
 
+    if (req.emitChange) {
+      req.emitChange('pdf', 'create', result);
+      req.emitChange('dashboard', 'update');
+    }
+
     res.json(result);
   } catch (err) {
     console.error('PDF Generation Failed:', err);

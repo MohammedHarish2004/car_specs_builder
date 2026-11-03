@@ -11,7 +11,15 @@ const __dirname = path.dirname(__filename);
 let db = null;
 
 export function getDatabase() {
+  if (!config.isConfigured || !config.DB_PATH) {
+    return null;
+  }
   if (!db) {
+    const parentDir = path.dirname(config.DB_PATH);
+    if (!fs.existsSync(parentDir)) {
+      fs.mkdirSync(parentDir, { recursive: true });
+    }
+
     db = new Database(config.DB_PATH);
     
     // Performance and integrity settings
@@ -21,6 +29,16 @@ export function getDatabase() {
     initSchema(db);
   }
   return db;
+}
+
+export function reconnectDatabase() {
+  if (db) {
+    try {
+      db.close();
+    } catch (e) {}
+    db = null;
+  }
+  return getDatabase();
 }
 
 export function initSchema(databaseInstance = null) {

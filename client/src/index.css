@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: #020617;
+  }
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   }
@@ -145,10 +150,10 @@ html.light body {
 }
 
 /* Neutralize all dark slate backgrounds in light mode */
-html.light .bg-slate-950,
+/* html.light .bg-slate-950,
 html.light [class*="bg-slate-950"] {
   background-color: #f8fafc !important;
-}
+} */
 
 html.light .bg-slate-900,
 html.light [class*="bg-slate-900"] {
@@ -157,7 +162,7 @@ html.light [class*="bg-slate-900"] {
 
 html.light .bg-slate-800,
 html.light [class*="bg-slate-800"] {
-  background-color: #f1f5f9 !important;
+  background-color: #ffffff !important;
 }
 
 /* Neutralize dark gradients on light mode cards and headers */
@@ -414,7 +419,9 @@ html.light .bg-teal-500\/20 {
 
 /* Light mode form controls */
 html.light input[type="text"],
+html.light input[type="password"],
 html.light input[type="number"],
+html.light input[type="email"],
 html.light textarea,
 html.light select {
   background-color: #ffffff !important;
@@ -562,25 +569,35 @@ html.dark header h2 {
   color: #ffffff !important;
 }
 
-/* Header Navbar Buttons in light mode */
-html.light header button:not([class*="from-emerald-600"]) {
+/* Header Navbar Buttons in light mode (exempts action buttons like PDF and Auto Backup) */
+html.light header button:not([class*="from-emerald-"]):not([class*="from-blue-"]):not([class*="bg-blue-"]) {
   background-color: #ffffff !important;
   color: #0f172a !important;
   border-color: #cbd5e1 !important;
 }
 
-html.light header button:not([class*="from-emerald-600"]) span {
+html.light header button:not([class*="from-emerald-"]):not([class*="from-blue-"]):not([class*="bg-blue-"]) span {
   color: #0f172a !important;
   font-weight: 600 !important;
 }
 
-html.light header button:not([class*="from-emerald-600"]):hover {
+html.light header button:not([class*="from-emerald-"]):not([class*="from-blue-"]):not([class*="bg-blue-"]):hover {
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
 }
 
-html.light header button:not([class*="from-emerald-600"]):hover span {
+html.light header button:not([class*="from-emerald-"]):not([class*="from-blue-"]):not([class*="bg-blue-"]):hover span {
   color: #0f172a !important;
+}
+
+/* Ensure Auto Backup & PDF action buttons keep crisp white text and icon in light mode */
+html.light header button[class*="from-blue-"],
+html.light header button[class*="from-blue-"] *,
+html.light header button[class*="bg-blue-"],
+html.light header button[class*="bg-blue-"] *,
+html.light header button[class*="from-emerald-"],
+html.light header button[class*="from-emerald-"] * {
+  color: #ffffff !important;
 }
 
 /* PREVENT HOVER FROM TURNING TEXT WHITE (Fixes "while hovering its hidding") */

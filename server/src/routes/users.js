@@ -100,6 +100,10 @@ router.post('/', (req, res) => {
 
     const newUser = db.prepare('SELECT id, username, role, created_at, updated_at FROM users WHERE id = ?').get(result.lastInsertRowid);
 
+    if (req.emitChange) {
+      req.emitChange('users', 'create', newUser);
+    }
+
     res.status(201).json({
       success: true,
       message: `User "${cleanUsername}" created successfully with role "${cleanRole}".`,
@@ -144,6 +148,10 @@ router.put('/:id/reset-password', (req, res) => {
       WHERE id = ?
     `).run(hash, target.id);
 
+    if (req.emitChange) {
+      req.emitChange('users', 'update', { id: target.id, username: target.username });
+    }
+
     res.json({
       success: true,
       message: `Password for "${target.username}" has been successfully updated.`,
@@ -181,6 +189,10 @@ router.delete('/:id', (req, res) => {
     }
 
     db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
+
+    if (req.emitChange) {
+      req.emitChange('users', 'delete', { id: target.id, username: target.username });
+    }
 
     res.json({
       success: true,

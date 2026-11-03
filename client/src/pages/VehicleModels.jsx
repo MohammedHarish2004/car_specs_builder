@@ -322,6 +322,18 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     fetchFilters();
   }, []);
 
+  // Real-time synchronization via WebSocket
+  useEffect(() => {
+    const handler = (e) => {
+      if (['vehicles', 'excel'].includes(e.detail?.entity)) {
+        fetchVehicles();
+        fetchFilters();
+      }
+    };
+    window.addEventListener('app:entity_change', handler);
+    return () => window.removeEventListener('app:entity_change', handler);
+  }, []);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchVehicles();
@@ -1257,7 +1269,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         </div>
 
         {/* Pagination Bar */}
-        <div className="bg-slate-950/90 border-t border-slate-800/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+        <div className="dark:bg-slate-950/90 border-t border-slate-800/80 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
           {/* Left: Summary info */}
           <div className="flex items-center gap-2 text-slate-400">
             <span>
@@ -1275,7 +1287,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             </span>
 
             {isComparisonActive && activeBaseModel && (
-              <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-500/30">
+              <span className="hidden md:inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 dark:bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-600">
                 Filtered to Base: {activeBaseModel} (MY: {activeModelYear})
               </span>
             )}
@@ -1599,7 +1611,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                       </span>
                     )}
                     {car.model_year && (
-                      <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold text-[10px] border border-indigo-500/30 font-sans">
+                      <span className="px-1.5 py-0.5 rounded dakr:bg-indigo-500/20 dark:text-indigo-300 text-indigo-500 font-bold text-[10px] border border-indigo-500/30 font-sans">
                         MY: {car.model_year}
                       </span>
                     )}
@@ -1646,7 +1658,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               {dockCorner === 'bottom' ? (
                 <>
                   <ArrowUpRight size={13} className="text-emerald-400" />
-                  <span className="text-[11px] font-bold text-emerald-300">Move to Top</span>
+                  <span className="text-[11px] font-bold text-emerald-400">Move to Top</span>
                 </>
               ) : (
                 <>

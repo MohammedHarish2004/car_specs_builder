@@ -103,6 +103,20 @@ export default function ModelSpecMaster({
     loadFilters();
   }, []);
 
+  // Real-time synchronization via WebSocket
+  useEffect(() => {
+    const handler = (e) => {
+      if (['specifications', 'dictionary', 'vehicles', 'excel'].includes(e.detail?.entity)) {
+        if (selectedVehicleId) {
+          fetchDetails(selectedVehicleId);
+        }
+        loadFilters();
+      }
+    };
+    window.addEventListener('app:entity_change', handler);
+    return () => window.removeEventListener('app:entity_change', handler);
+  }, [selectedVehicleId]);
+
   // Handle Model Year selection
   const handleYearChange = async (newYear) => {
     setSelectedYear(newYear);
@@ -598,7 +612,7 @@ export default function ModelSpecMaster({
       {vehicle && (
         <div className="glass-panel rounded-2xl p-5 space-y-4 shadow-xl">
           {/* Active Vehicle Summary Banner */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-slate-950/80 border border-slate-800 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl dark:bg-slate-950/80 border border-slate-800 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               {vehicle.car_name && (
                 <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold text-xs flex items-center gap-1">
@@ -741,7 +755,7 @@ export default function ModelSpecMaster({
             className={`overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/60 focus:outline-none focus:ring-1 focus:ring-emerald-500/30 ${isFullScreen ? 'max-h-[calc(100vh-210px)]' : 'max-h-[620px]'} overflow-y-auto`}
           >
             <table className="w-full min-w-[960px] text-left text-xs">
-              <thead className="bg-slate-900/90 text-slate-400 text-[11px] uppercase tracking-wider sticky top-0 z-10 border-b border-slate-800">
+              <thead className="bg-slate-900/90 text-slate-400 text-[11px] uppercase tracking-wider  z-10 border-b border-slate-800">
                 <tr>
                   <th className="py-3 px-3 w-10 text-center shrink-0">
                     <input
