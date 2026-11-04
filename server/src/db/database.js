@@ -31,15 +31,34 @@ export function getDatabase() {
   return db;
 }
 
-export function reconnectDatabase() {
+export function closeDatabase() {
   if (db) {
     try {
+      console.log('[Database] Checkpointing WAL (TRUNCATE) and closing database...');
+      try {
+        db.pragma('wal_checkpoint(TRUNCATE)');
+      } catch (cpErr) {
+        console.warn('[Database] WAL checkpoint warning:', cpErr.message);
+      }
       db.close();
-    } catch (e) {}
-    db = null;
+      console.log('[Database] Database cleanly closed.');
+    } catch (e) {
+      console.error('[Database] Error closing database:', e);
+    } finally {
+      db = null;
+    }
   }
+}
+
+export function reconnectDatabase() {
+  closeDatabase();
   return getDatabase();
 }
+
+// Synchronous exit safety hook
+process.on('exit', () => {
+  closeDatabase();
+});
 
 export function initSchema(databaseInstance = null) {
   const targetDb = databaseInstance || getDatabase();

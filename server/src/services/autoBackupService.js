@@ -404,3 +404,11 @@ export function startAutoBackupScheduler() {
   }, msUntilMidnight);
 }
 
+export function stopAutoBackupScheduler() {
+  if (midnightTimer) {
+    clearTimeout(midnightTimer);
+    midnightTimer = null;
+    console.log('[AutoBackup] Scheduler stopped.');
+  }
+}
+

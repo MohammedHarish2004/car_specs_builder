@@ -4,7 +4,7 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { config } from './config.js';
-import { getDatabase } from './db/database.js';
+import { getDatabase, closeDatabase } from './db/database.js';
 import { initSocketIO, emitEntityChange } from './socket.js';
 
 // Import routers
@@ -18,7 +18,7 @@ import dictionaryRouter from './routes/dictionary.js';
 import colorsRouter from './routes/colors.js';
 import pdfRouter from './routes/pdf.js';
 import backupRouter from './routes/backup.js';
-import { startAutoBackupScheduler, pruneAutoBackupLogs } from './services/autoBackupService.js';
+import { startAutoBackupScheduler, stopAutoBackupScheduler, pruneAutoBackupLogs } from './services/autoBackupService.js';
 
 import setupRouter from './routes/setup.js';
 
@@ -86,6 +86,27 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+// Internal graceful shutdown route (restricted strictly to localhost)
+app.all('/api/internal/shutdown', async (req, res) => {
+  const remoteIp = req.socket?.remoteAddress || req.ip || '';
+  const isLocal = remoteIp.includes('127.0.0.1') || remoteIp.includes('::1') || remoteIp.includes('::ffff:127.0.0.1');
+  if (!isLocal) {
+    return res.status(403).json({ error: 'Forbidden: internal shutdown can only be requested locally.' });
+  }
+
+  res.json({ success: true, message: 'Server is stopping gracefully...' });
+
+  // Allow HTTP response to flush before stopping process
+  setTimeout(async () => {
+    try {
+      await stopBackend();
+    } catch (e) {
+      console.error('[Server] Error during stopBackend:', e);
+    }
+    process.exit(0);
+  }, 100);
+});
+
 app.use('/api/auth', authRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/dashboard', dashboardRouter);
@@ -119,6 +140,68 @@ app.use((err, req, res, next) => {
 });
 
 let serverInstance = null;
+let isShuttingDown = false;
+
+export async function stopBackend() {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log('[Server] Gracefully stopping backend server...');
+
+  try {
+    stopAutoBackupScheduler();
+  } catch (e) {
+    console.error('[Server] Error stopping backup scheduler:', e);
+  }
+
+  if (httpServer && httpServer.listening) {
+    await new Promise((resolve) => {
+      httpServer.close((err) => {
+        if (err) console.error('[Server] Error closing HTTP server:', err);
+        resolve();
+      });
+      setTimeout(resolve, 1000);
+    });
+  }
+
+  closeDatabase();
+  console.log('[Server] Backend cleanly stopped.');
+}
+
+// Termination signal handlers
+process.on('SIGTERM', async () => {
+  console.log('[Server] Received SIGTERM');
+  await stopBackend();
+  process.exit(0);
+});
+
+process.on('SIGINT', async () => {
+  console.log('[Server] Received SIGINT');
+  await stopBackend();
+  process.exit(0);
+});
+
+process.on('message', async (msg) => {
+  if (msg === 'shutdown' || (typeof msg === 'object' && msg?.type === 'shutdown')) {
+    console.log('[Server] Received IPC shutdown message');
+    await stopBackend();
+    process.exit(0);
+  }
+});
+
+if (process.stdin && process.stdin.isTTY === false) {
+  process.stdin.on('data', async (d) => {
+    if (d.toString().trim() === 'shutdown') {
+      console.log('[Server] Received stdin shutdown command');
+      await stopBackend();
+      process.exit(0);
+    }
+  });
+  process.stdin.on('end', async () => {
+    console.log('[Server] Stdin closed, shutting down');
+    await stopBackend();
+    process.exit(0);
+  });
+}
 
 export function startBackend(storagePath, port = config.PORT) {
   if (serverInstance) {

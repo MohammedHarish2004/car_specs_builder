@@ -300,7 +300,7 @@ async function startServer() {
     serverProcess = spawn(nodeExe, [serverScript], {
       cwd: serverDir,
       env: serverEnv,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
       windowsHide: true,
     });
 
@@ -748,14 +748,95 @@ ipcMain.handle('select-auto-backup-folder', async (event) => {
   }
 });
 
-app.on('before-quit', () => {
-  isQuitting = true;
+let isShuttingDown = false;
+
+async function stopServer() {
+  console.log('[Electron] Requesting graceful server shutdown...');
+
+  // 1. Send shutdown request to local server endpoint
+  try {
+    await new Promise((resolve) => {
+      const req = http.request(
+        {
+          hostname: '127.0.0.1',
+          port: 4000,
+          path: '/api/internal/shutdown',
+          method: 'POST',
+          timeout: 2500,
+        },
+        (res) => {
+          res.resume();
+          res.on('end', resolve);
+        }
+      );
+      req.on('error', () => resolve());
+      req.on('timeout', () => {
+        req.destroy();
+        resolve();
+      });
+      req.end();
+    });
+  } catch (e) {
+    // Ignore network errors
+  }
+
+  // 2. Also send IPC message and stdin shutdown if process handle exists
   if (serverProcess) {
     try {
-      serverProcess.kill();
+      if (serverProcess.send) {
+        serverProcess.send({ type: 'shutdown' });
+      }
     } catch (e) { }
+
+    try {
+      if (serverProcess.stdin && !serverProcess.stdin.destroyed) {
+        serverProcess.stdin.write('shutdown\n');
+        serverProcess.stdin.end();
+      }
+    } catch (e) { }
+
+    // Wait up to 2.5 seconds for the server process to exit cleanly
+    const exited = await new Promise((resolve) => {
+      if (!serverProcess || serverProcess.killed) return resolve(true);
+      const timer = setTimeout(() => resolve(false), 2500);
+      serverProcess.once('exit', () => {
+        clearTimeout(timer);
+        resolve(true);
+      });
+    });
+
+    if (!exited && serverProcess) {
+      console.warn('[Electron] Server did not exit in time, forcing termination...');
+      try {
+        serverProcess.kill();
+      } catch (e) { }
+    }
     serverProcess = null;
   }
+}
+
+app.on('before-quit', async (event) => {
+  if (isShuttingDown) {
+    return;
+  }
+  isQuitting = true;
+  isShuttingDown = true;
+  event.preventDefault();
+
+  if (tray) {
+    try {
+      tray.destroy();
+      tray = null;
+    } catch (e) { }
+  }
+
+  try {
+    await stopServer();
+  } catch (err) {
+    console.error('[Electron] Error stopping server on quit:', err);
+  }
+
+  app.exit(0);
 });
 
 app.on('will-quit', () => {
