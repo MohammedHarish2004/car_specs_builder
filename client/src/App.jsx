@@ -47,11 +47,11 @@ export default function App() {
 
   // Dark / White Theme State with LocalStorage Persistence
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('arabia_one_theme') || 'dark';
+    return localStorage.getItem('motospec_one_theme') || 'dark';
   });
 
   useEffect(() => {
-    localStorage.setItem('arabia_one_theme', theme);
+    localStorage.setItem('motospec_one_theme', theme);
     const root = document.documentElement;
     if (theme === 'light') {
       root.classList.remove('dark');

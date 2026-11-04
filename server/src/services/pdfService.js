@@ -73,10 +73,10 @@ function getImageDimensions(buffer) {
  */
 function getCompanyLogoBase64() {
   const possiblePaths = [
-    path.join(config.ROOT_DIR, 'client', 'src', 'assets', 'arabia_logo.png'),
-    path.join(config.ROOT_DIR, 'server', 'src', 'assets', 'arabia_logo.png'),
-    path.join(config.UPLOADS_DIR, 'arabia_logo.png'),
-    path.join(config.ROOT_DIR, 'client', 'public', 'assets', 'arabia_logo.png'),
+    path.join(config.ROOT_DIR, 'client', 'src', 'assets', 'motospec_logo.png'),
+    path.join(config.ROOT_DIR, 'server', 'src', 'assets', 'motospec_logo.png'),
+    path.join(config.UPLOADS_DIR, 'motospec_logo.png'),
+    path.join(config.ROOT_DIR, 'client', 'public', 'assets', 'motospec_logo.png'),
   ];
 
   for (const p of possiblePaths) {

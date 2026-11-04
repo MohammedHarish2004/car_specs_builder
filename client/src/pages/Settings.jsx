@@ -49,7 +49,7 @@ export default function SettingsPage({ showToast, onRefreshAll, isFullScreen = f
   const handleBackup = async () => {
     try {
       setBackingUp(true);
-      const token = localStorage.getItem('motospec_token') || localStorage.getItem('arabia_one_token');
+      const token = localStorage.getItem('motospec_token') || localStorage.getItem('motospec_one_token');
       const downloadUrl = token ? `/api/backup/download?token=${encodeURIComponent(token)}` : '/api/backup/download';
       window.location.href = downloadUrl;
       if (showToast) {

@@ -86,7 +86,7 @@ export const config = {
   get COLOR_IMAGES_DIR() {
     return this.UPLOADS_DIR;
   },
-  JWT_SECRET: process.env.JWT_SECRET || 'arabia-one-enterprise-car-spec-builder-secure-jwt-key-2026',
+  JWT_SECRET: process.env.JWT_SECRET || 'moto-spec-enterprise-car-spec-builder-secure-jwt-key-2026',
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
 };
 

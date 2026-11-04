@@ -1,5 +1,5 @@
 {
-  "name": "arabia-one-car-spec-builder",
+  "name": "moto-spec-builder",
   "productName": "Moto Spec",
   "version": "1.0.0",
   "private": true,
@@ -25,11 +25,11 @@
     "concurrently": "^9.1.2",
     "cross-env": "^10.1.0",
     "electron": "^41.7.1",
-    "electron-builder": "^26.18.0",
+    "electron-builder": "^20.23.1",
     "wait-on": "^9.5.1"
   },
   "build": {
-    "appId": "com.arabiaone.uae",
+    "appId": "com.motospecone.uae",
     "productName": "Moto Spec",
     "asar": false,
     "npmRebuild": false,

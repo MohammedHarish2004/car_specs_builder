@@ -26,14 +26,14 @@ router.get('/status', (req, res) => {
         existingImagesCount = fs.readdirSync(projectUploadsDir).filter(
           (f) => !f.startsWith('.') && fs.statSync(path.join(projectUploadsDir, f)).isFile()
         ).length;
-      } catch (e) {}
+      } catch (e) { }
     }
 
     // Determine clean suggested base directory (NO "data" subfolder)
     const isWindows = process.platform === 'win32';
-    let suggestedBaseDir = isWindows ? 'C:\\ArabiaOne' : path.join(process.env.HOME || '/var', 'arabia-one');
+    let suggestedBaseDir = isWindows ? 'C:\\motospecOne' : path.join(process.env.HOME || '/var', 'moto-spec');
     if (isWindows && !fs.existsSync('C:\\') && fs.existsSync('D:\\')) {
-      suggestedBaseDir = 'D:\\ArabiaOne';
+      suggestedBaseDir = 'D:\\motospecOne';
     }
 
     const defaultDataDir = suggestedBaseDir;
@@ -44,11 +44,11 @@ router.get('/status', (req, res) => {
       configured: config.isConfigured,
       config: config.isConfigured
         ? {
-            baseDir: config.BASE_DIR || config.DATA_DIR,
-            dataDir: config.DATA_DIR,
-            dbPath: config.DB_PATH,
-            uploadsDir: config.UPLOADS_DIR,
-          }
+          baseDir: config.BASE_DIR || config.DATA_DIR,
+          dataDir: config.DATA_DIR,
+          dbPath: config.DB_PATH,
+          uploadsDir: config.UPLOADS_DIR,
+        }
         : null,
       hasExistingData,
       existingImagesCount,
@@ -110,10 +110,10 @@ router.post('/initialize', (req, res) => {
         try {
           fs.copyFileSync(projectDataFile, targetDataFile);
           if (fs.existsSync(`${projectDataFile}-wal`)) {
-            try { fs.copyFileSync(`${projectDataFile}-wal`, `${targetDataFile}-wal`); } catch (e) {}
+            try { fs.copyFileSync(`${projectDataFile}-wal`, `${targetDataFile}-wal`); } catch (e) { }
           }
           if (fs.existsSync(`${projectDataFile}-shm`)) {
-            try { fs.copyFileSync(`${projectDataFile}-shm`, `${targetDataFile}-shm`); } catch (e) {}
+            try { fs.copyFileSync(`${projectDataFile}-shm`, `${targetDataFile}-shm`); } catch (e) { }
           }
           console.log(`[Setup] Transferred existing database to: ${targetDataFile}`);
         } catch (copyErr) {

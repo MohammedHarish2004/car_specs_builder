@@ -100,7 +100,7 @@ Moto Spec streamlines the entire automotive sales engineering and marketing work
 ## 📁 Repository & Monorepo Architecture
 
 ```
-Arabia One Car Spec Builder / Moto Spec
+motospec One Car Spec Builder / Moto Spec
 ├── client/                         # React SPA Frontend
 │   ├── src/
 │   │   ├── api/                    # Native fetch API client & Socket.IO consumer

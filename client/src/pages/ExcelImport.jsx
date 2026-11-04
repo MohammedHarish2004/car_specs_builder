@@ -65,7 +65,7 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
     } catch (err) {
       console.error('Failed to download template via API client, attempting fallback:', err);
       try {
-        const token = localStorage.getItem('motospec_token') || localStorage.getItem('arabia_one_token');
+        const token = localStorage.getItem('motospec_token') || localStorage.getItem('motospec_one_token');
         const downloadUrl = token
           ? `/api/excel/template?token=${encodeURIComponent(token)}`
           : '/api/excel/template';
@@ -263,11 +263,10 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
             onClick={() => fileInputRef.current?.click()}
-            className={`mt-6 rounded-2xl border-2 border-dashed p-10 sm:p-14 text-center cursor-pointer transition-all duration-200 select-none relative group ${
-              isDragging
+            className={`mt-6 rounded-2xl border-2 border-dashed p-10 sm:p-14 text-center cursor-pointer transition-all duration-200 select-none relative group ${isDragging
                 ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-500/10 shadow-2xl scale-[1.005]'
                 : 'border-slate-300 dark:border-slate-700 hover:border-emerald-500 bg-slate-50/80 dark:bg-slate-950/40 hover:bg-emerald-50/40 dark:hover:bg-slate-950/70 shadow-sm'
-            }`}
+              }`}
           >
             <div className="max-w-xl mx-auto space-y-4">
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-teal-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto shadow-md group-hover:scale-105 transition-transform">

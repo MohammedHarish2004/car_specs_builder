@@ -3,7 +3,7 @@ const BASE_URL = '/api';
 
 export async function apiRequest(endpoint, options = {}) {
   const url = `${BASE_URL}${endpoint}`;
-  const token = localStorage.getItem('motospec_token') || localStorage.getItem('arabia_one_token');
+  const token = localStorage.getItem('motospec_token') || localStorage.getItem('motospec_one_token');
 
   const headers = {
     'Content-Type': 'application/json',
@@ -33,13 +33,13 @@ export async function apiRequest(endpoint, options = {}) {
       try {
         const errData = await res.json();
         if (errData?.error) errorMsg = errData.error;
-      } catch (e) {}
+      } catch (e) { }
 
       if (res.status === 401) {
         localStorage.removeItem('motospec_token');
         localStorage.removeItem('motospec_user');
-        localStorage.removeItem('arabia_one_token');
-        localStorage.removeItem('arabia_one_user');
+        localStorage.removeItem('motospec_one_token');
+        localStorage.removeItem('motospec_one_user');
         window.dispatchEvent(new Event('auth:unauthorized'));
       }
       throw new Error(errorMsg);
