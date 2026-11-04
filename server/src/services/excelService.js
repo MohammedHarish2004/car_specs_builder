@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { getDatabase } from '../db/database.js';
+import { syncDictionaryAndSpecifications } from './dictionarySyncService.js';
 
 // Common synonyms for auto-detecting column headers in tabular mode
 const COLUMN_SYNONYMS = {
@@ -573,6 +574,13 @@ export class ExcelService {
     });
 
     transaction();
+
+    // Automatically sync dictionary and newly imported specifications
+    try {
+      syncDictionaryAndSpecifications(db);
+    } catch (syncErr) {
+      console.warn('Post-import dictionary sync warning:', syncErr.message);
+    }
 
     return {
       success: true,

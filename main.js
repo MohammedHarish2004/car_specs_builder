@@ -23,20 +23,32 @@ let mainWindow = null;
 let tray = null;
 let isQuitting = false;
 
-// Resolve app icon
-const possibleIconPaths = [
-  path.join(__dirname, 'client', 'src', 'assets', 'moto_spec.png'),
-  path.join(__dirname, 'build', 'moto_spec.ico'),
-];
-let appIcon = null;
-for (const p of possibleIconPaths) {
-  if (fs.existsSync(p)) {
-    try {
-      appIcon = nativeImage.createFromPath(p);
-      break;
-    } catch (e) { }
+// Resolve app icon (works in both dev and packaged production)
+function resolveAppIcon() {
+  const possibleIconPaths = [
+    path.join(__dirname, 'build', 'moto_spec.ico'),
+    path.join(__dirname, 'build', 'moto_spec.png'),
+    path.join(process.resourcesPath || '', 'build', 'moto_spec.ico'),
+    path.join(process.resourcesPath || '', 'build', 'moto_spec.png'),
+    path.join(__dirname, 'client', 'build', 'moto_spec.ico'),
+    path.join(__dirname, 'client', 'src', 'assets', 'moto_spec.png'),
+  ];
+  for (const p of possibleIconPaths) {
+    if (fs.existsSync(p)) {
+      try {
+        const img = nativeImage.createFromPath(p);
+        if (img && !img.isEmpty()) {
+          return img;
+        }
+      } catch (e) {
+        console.error('Error creating image from path:', p, e);
+      }
+    }
   }
+  return null;
 }
+
+let appIcon = resolveAppIcon();
 
 const menuTemplate = [
   {
@@ -62,7 +74,7 @@ const menuTemplate = [
     submenu: [
       { role: 'reload', label: 'Refresh', accelerator: 'F5' },
       { role: 'forceReload', label: 'Force Refresh', accelerator: 'CmdOrCtrl+Shift+R' },
-      ...(isDev ? [{ role: 'toggleDevTools', label: 'Toggle Developer Tools' }] : []),
+      { role: 'toggleDevTools', label: 'Toggle Developer Tools', accelerator: 'F12' },
       { type: 'separator' },
       { role: 'resetZoom' },
       { role: 'zoomIn' },
@@ -124,6 +136,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 700,
     show: false,
+    backgroundColor: '#020617',
     icon: appIcon,
     title: 'Moto Spec - Car Specification Builder',
     webPreferences: {
@@ -135,6 +148,18 @@ function createWindow() {
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+  });
+
+  // Automatically retry loading if connection is temporarily refused during server startup
+  mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription, validatedURL) => {
+    console.warn(`[Electron] Failed to load ${validatedURL}: ${errorDescription} (${errorCode})`);
+    if (errorCode === -3) return; // ERR_ABORTED
+    setTimeout(() => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        console.log(`[Electron] Retrying load URL: ${validatedURL}`);
+        mainWindow.loadURL(validatedURL);
+      }
+    }, 1200);
   });
 
   const loadTargetUrl = () => {
@@ -163,6 +188,18 @@ function createWindow() {
     if (url !== currentUrl && !url.startsWith('http://localhost:')) {
       event.preventDefault();
       shell.openExternal(url);
+    }
+  });
+
+  // Ensure downloads don't save with ugly UUID filenames if triggered via browser links
+  mainWindow.webContents.session.on('will-download', (event, item) => {
+    const rawFilename = item.getFilename();
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/i;
+    if (uuidRegex.test(rawFilename) || rawFilename.startsWith('blob:')) {
+      item.setSaveDialogOptions({
+        defaultPath: 'Moto_Spec_Specification_Sheet.pdf',
+        filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+      });
     }
   });
 
@@ -267,12 +304,22 @@ async function startServer() {
       windowsHide: true,
     });
 
+    const logFilePath = path.join(app.getPath('userData'), 'server.log');
+    let logStream = null;
+    try {
+      logStream = fs.createWriteStream(logFilePath, { flags: 'a' });
+    } catch (e) {}
+
     serverProcess.stdout.on('data', (d) => {
-      console.log(`[Server] ${d.toString().trim()}`);
+      const msg = d.toString();
+      console.log(`[Server] ${msg.trim()}`);
+      if (logStream) logStream.write(`[STDOUT ${new Date().toISOString()}] ${msg}`);
     });
 
     serverProcess.stderr.on('data', (d) => {
-      console.error(`[Server Error] ${d.toString().trim()}`);
+      const msg = d.toString();
+      console.error(`[Server Error] ${msg.trim()}`);
+      if (logStream) logStream.write(`[STDERR ${new Date().toISOString()}] ${msg}`);
     });
 
     serverProcess.on('exit', (code, sig) => {
@@ -431,44 +478,51 @@ app.on('ready', async () => {
 
     // System Tray Setup
     try {
-      tray = new Tray(appIcon || nativeImage.createEmpty());
+      const iconToUse = resolveAppIcon() || appIcon;
+      if (iconToUse && !iconToUse.isEmpty()) {
+        tray = new Tray(iconToUse);
+      } else {
+        console.warn('[Electron] No valid appIcon found for system tray');
+      }
     } catch (e) {
-      tray = new Tray(nativeImage.createEmpty());
+      console.error('[Electron] System tray setup error:', e);
     }
 
-    const contextMenu = Menu.buildFromTemplate([
-      {
-        label: 'Open Moto Spec',
-        click: () => {
-          if (mainWindow) {
-            mainWindow.show();
-            mainWindow.focus();
-          } else {
-            createWindow();
+    if (tray) {
+      const contextMenu = Menu.buildFromTemplate([
+        {
+          label: 'Open Moto Spec',
+          click: () => {
+            if (mainWindow) {
+              mainWindow.show();
+              mainWindow.focus();
+            } else {
+              createWindow();
+            }
+          }
+        },
+        { type: 'separator' },
+        {
+          label: 'Quit Moto Spec',
+          click: () => {
+            isQuitting = true;
+            app.quit();
           }
         }
-      },
-      { type: 'separator' },
-      {
-        label: 'Quit Moto Spec',
-        click: () => {
-          isQuitting = true;
-          app.quit();
+      ]);
+
+      tray.setToolTip('Moto Spec Server (Running on LAN)');
+      tray.setContextMenu(contextMenu);
+
+      tray.on('double-click', () => {
+        if (mainWindow) {
+          mainWindow.show();
+          mainWindow.focus();
+        } else {
+          createWindow();
         }
-      }
-    ]);
-
-    tray.setToolTip('Moto Spec Server (Running on LAN)');
-    tray.setContextMenu(contextMenu);
-
-    tray.on('double-click', () => {
-      if (mainWindow) {
-        mainWindow.show();
-        mainWindow.focus();
-      } else {
-        createWindow();
-      }
-    });
+      });
+    }
   });
 });
 
@@ -539,14 +593,25 @@ const downloadRemoteFile = async (url, destPath) => {
   });
 };
 
-ipcMain.handle('save-pdf', async (event, { url, filename }) => {
+ipcMain.handle('save-pdf', async (event, { url, filename, base64Data }) => {
   if (!mainWindow) throw new Error('Main window is not available');
   const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
-    defaultPath: filename,
+    defaultPath: filename || 'Specification_Sheet.pdf',
     filters: [{ name: 'PDF', extensions: ['pdf'] }],
   });
   if (canceled || !filePath) {
     return { canceled: true };
+  }
+
+  // If base64 data was supplied directly from the generator, write directly
+  if (base64Data) {
+    try {
+      const buffer = Buffer.from(base64Data, 'base64');
+      await fs.promises.writeFile(filePath, buffer);
+      return { canceled: false, filePath };
+    } catch (writeErr) {
+      console.error('Failed writing base64 PDF:', writeErr);
+    }
   }
 
   const localPath = resolveLocalPdfPath(url);

@@ -316,6 +316,42 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
     }
   };
 
+  // Safe PDF download ensuring clean filename in both web browser and Electron desktop app
+  const handleDownloadPdf = (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!lastGenerated) return;
+
+    const targetFilename = lastGenerated.filename || `${carName || 'Vehicle'}_Specification_Sheet.pdf`;
+
+    // 1. If running in Electron desktop app: use native save-pdf dialog with target filename & base64 bytes
+    if (window.electronAPI && typeof window.electronAPI.invoke === 'function') {
+      window.electronAPI.invoke('save-pdf', {
+        url: lastGenerated.downloadUrl,
+        filename: targetFilename,
+        base64Data: lastGenerated.pdfBase64 || null,
+      }).then((res) => {
+        if (res && res.filePath && showToast) {
+          showToast({
+            type: 'success',
+            title: 'PDF Saved Successfully',
+            message: `Saved specification sheet as "${targetFilename}"`,
+          });
+        }
+      }).catch((err) => {
+        console.error('Electron save-pdf error:', err);
+      });
+      return;
+    }
+
+    // 2. In web browser: trigger anchor download with explicit filename attribute
+    const link = document.createElement('a');
+    link.href = lastGenerated.downloadUrl;
+    link.download = targetFilename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const selectedVehicleObj = vehicles.find((v) => v.id === Number(currentVehicleId));
   const availableColors = vehicleDetails?.colors || [];
   const specStats = vehicleDetails?.specStats || {};
@@ -773,7 +809,8 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                   <div className="flex items-center gap-2">
                     <a
                       href={lastGenerated.downloadUrl}
-                      download
+                      download={lastGenerated.filename || 'specification.pdf'}
+                      onClick={handleDownloadPdf}
                       className="flex-1 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
                       style={{ color: '#ffffff' }}
                     >
@@ -893,6 +930,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                 <a
                   href={lastGenerated?.downloadUrl || previewPdfUrl}
                   download={lastGenerated?.filename || 'specification.pdf'}
+                  onClick={handleDownloadPdf}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
                   style={{ color: '#ffffff' }}
                 >

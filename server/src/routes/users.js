@@ -116,6 +116,88 @@ router.post('/', (req, res) => {
 });
 
 /**
+ * PUT /api/users/:id/role
+ * Admin updates a user's role (can switch between 'marketing' and 'sales'; admin role cannot be assigned or changed)
+ */
+router.put('/:id/role', (req, res) => {
+  try {
+    const targetUserId = req.params.id;
+    const { role } = req.body;
+
+    if (!role) {
+      return res.status(400).json({
+        success: false,
+        error: 'Role is required.',
+      });
+    }
+
+    const cleanRole = String(role).trim().toLowerCase();
+
+    // Enforce SINGLE ADMIN RULE: Never allow promoting users to admin
+    if (cleanRole === 'admin') {
+      return res.status(400).json({
+        success: false,
+        error: 'Only one admin account is allowed. Cannot promote users to admin.',
+      });
+    }
+
+    if (!['marketing', 'sales'].includes(cleanRole)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid role. Role must be either "marketing" or "sales".',
+      });
+    }
+
+    const db = getDatabase();
+    const target = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(targetUserId);
+
+    if (!target) {
+      return res.status(404).json({
+        success: false,
+        error: 'Target user not found.',
+      });
+    }
+
+    // Protection: Primary admin account role can NEVER be changed
+    if (target.role === 'admin') {
+      return res.status(400).json({
+        success: false,
+        error: 'The primary admin account role cannot be changed.',
+      });
+    }
+
+    if (target.role === cleanRole) {
+      return res.json({
+        success: true,
+        message: `User "${target.username}" already has the "${cleanRole}" role.`,
+        user: target,
+      });
+    }
+
+    db.prepare(`
+      UPDATE users 
+      SET role = ?, updated_at = CURRENT_TIMESTAMP 
+      WHERE id = ?
+    `).run(cleanRole, target.id);
+
+    const updatedUser = db.prepare('SELECT id, username, role, created_at, updated_at FROM users WHERE id = ?').get(target.id);
+
+    if (req.emitChange) {
+      req.emitChange('users', 'update', updatedUser);
+    }
+
+    res.json({
+      success: true,
+      message: `User "${target.username}" role updated to "${cleanRole}".`,
+      user: updatedUser,
+    });
+  } catch (err) {
+    console.error('Update user role error:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+/**
  * PUT /api/users/:id/reset-password
  * Admin resets any user's password directly without needing their old password
  */

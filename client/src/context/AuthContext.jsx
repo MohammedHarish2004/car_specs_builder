@@ -49,8 +49,27 @@ export function AuthProvider({ children }) {
       logout();
     };
     window.addEventListener('auth:unauthorized', handleUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
-  }, [token]);
+
+    // Listen for live user updates (e.g. role switch)
+    const handleEntityChange = (e) => {
+      if (e.detail?.entity === 'users' && e.detail?.action === 'update') {
+        const updated = e.detail?.data;
+        if (updated && user && updated.id === user.id) {
+          setUser((prev) => {
+            const next = { ...prev, ...updated };
+            localStorage.setItem('motospec_user', JSON.stringify(next));
+            return next;
+          });
+        }
+      }
+    };
+    window.addEventListener('app:entity_change', handleEntityChange);
+
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+      window.removeEventListener('app:entity_change', handleEntityChange);
+    };
+  }, [token, user]);
 
   const login = async (username, password) => {
     const res = await api.login({ username, password });

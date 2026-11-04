@@ -76,6 +76,7 @@ export const api = {
   changePassword: (data) => apiRequest('/auth/change-password', { method: 'POST', body: JSON.stringify(data) }),
   getUsers: () => apiRequest('/users'),
   createUser: (data) => apiRequest('/users', { method: 'POST', body: JSON.stringify(data) }),
+  updateUserRole: (id, role) => apiRequest(`/users/${id}/role`, { method: 'PUT', body: JSON.stringify({ role }) }),
   resetUserPassword: (id, data) => apiRequest(`/users/${id}/reset-password`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteUser: (id) => apiRequest(`/users/${id}`, { method: 'DELETE' }),
 

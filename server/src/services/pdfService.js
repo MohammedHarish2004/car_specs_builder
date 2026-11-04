@@ -73,10 +73,9 @@ function getImageDimensions(buffer) {
  */
 function getCompanyLogoBase64() {
   const possiblePaths = [
-    path.join(config.ROOT_DIR, 'client', 'src', 'assets', 'motospec_logo.png'),
-    path.join(config.ROOT_DIR, 'server', 'src', 'assets', 'motospec_logo.png'),
-    path.join(config.UPLOADS_DIR, 'motospec_logo.png'),
-    path.join(config.ROOT_DIR, 'client', 'public', 'assets', 'motospec_logo.png'),
+    path.join(config.ROOT_DIR, 'client', 'src', 'assets', 'pdf_logo.png'),
+    path.join(config.ROOT_DIR, 'server', 'src', 'assets', 'pdf_logo.png'),
+    path.join(config.ROOT_DIR, 'client', 'public', 'assets', 'pdf_logo.png'),
   ];
 
   for (const p of possiblePaths) {
@@ -97,7 +96,6 @@ export async function generateVehicleSpecPdf({
   carDescription,
   includeImages = true,
   includeLogo = true,
-  imagesPerRow = 2,
   selectedColorId = null,
   selectedColorIds = [],
 }) {
@@ -250,7 +248,6 @@ export async function generateVehicleSpecPdf({
     logoDataUrl,
     includeImages: includeImages && encodedImages.length > 0,
     includeLogo,
-    imagesPerRow: Number(imagesPerRow) === 6 ? 6 : Number(imagesPerRow) === 3 ? 3 : 2,
   });
 
   // 6. Launch Puppeteer & print to PDF
@@ -329,14 +326,12 @@ export function buildSpecSheetHtml({
   logoDataUrl,
   includeImages,
   includeLogo,
-  imagesPerRow = 2,
 }) {
-  const finalImagesPerRow = Number(imagesPerRow) === 6 ? 6 : Number(imagesPerRow) === 3 ? 3 : 2;
   const rawCarName = (vehicle.car_name || vehicle.katashiki || 'Vehicle Specification').trim();
   const carName = rawCarName;
   const modelYear = vehicle.model_year ? String(vehicle.model_year).trim() : '';
-  const carTitle = modelYear ? `${rawCarName} — ${modelYear}` : rawCarName;
-  const carDescription = (vehicle.car_description || '').trim();
+  const carTitle = modelYear ? `${rawCarName} - ${modelYear}` : rawCarName;
+  const carDescription = (vehicle.car_description.toUpperCase() || '').trim();
 
   // Material Code (only if entered)
   const materialNo = (vehicle.material_no || '').trim();

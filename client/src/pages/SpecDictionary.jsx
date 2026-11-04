@@ -441,13 +441,14 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
 
   // Sync all dictionary descriptions to vehicle specifications
   const handleSyncToVehicles = async () => {
-    if (!window.confirm('Sync dictionary rules to ALL vehicle specifications in the database? This updates matching Option Code + Value across all vehicles with their dictionary description and type.')) {
+    if (!window.confirm('Sync dictionary rules to ALL vehicle specifications in the database? This updates matching Option Code + Value across all vehicles with their dictionary description and type, and automatically categorizes options by code.')) {
       return;
     }
     try {
       setSyncing(true);
       const res = await api.syncDictionaryToSpecs();
       if (res.success) {
+        await loadDictionary();
         if (showToast) {
           showToast({
             type: 'success',

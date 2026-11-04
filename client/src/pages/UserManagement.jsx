@@ -46,6 +46,9 @@ export default function UserManagement({ showToast }) {
   const [deleteModalUser, setDeleteModalUser] = useState(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
 
+  // Role Switch State
+  const [updatingRoleId, setUpdatingRoleId] = useState(null);
+
   // Fetch all users
   const loadUsers = async () => {
     try {
@@ -187,6 +190,41 @@ export default function UserManagement({ showToast }) {
       }
     } finally {
       setDeleteSubmitting(false);
+    }
+  };
+
+  // Handle Role Switch for non-admin users (Marketing <-> Sales)
+  const handleRoleSwitch = async (targetUser, newRole) => {
+    if (!targetUser || targetUser.role === 'admin') return;
+    if (targetUser.role === newRole) return;
+
+    try {
+      setUpdatingRoleId(targetUser.id);
+      const res = await api.updateUserRole(targetUser.id, newRole);
+      if (res.success) {
+        setUsers((prev) =>
+          prev.map((u) => (u.id === targetUser.id ? { ...u, role: newRole } : u))
+        );
+        if (showToast) {
+          showToast({
+            type: 'success',
+            title: 'Role Updated',
+            message: `User @${targetUser.username} switched to ${
+              newRole === 'marketing' ? 'Marketing Team (Add & Edit)' : 'Sales Team (View Only)'
+            }.`,
+          });
+        }
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({
+          type: 'error',
+          title: 'Role Switch Failed',
+          message: err.message || 'Could not update user role.',
+        });
+      }
+    } finally {
+      setUpdatingRoleId(null);
     }
   };
 
@@ -377,22 +415,52 @@ export default function UserManagement({ showToast }) {
                       </td>
 
                       <td className="py-3.5 px-4">
-                        {isUserAdmin && (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                        {isUserAdmin ? (
+                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                             <ShieldAlert size={12} />
                             <span>Administrator</span>
+                            <span className="text-[9px] font-semibold bg-amber-500/20 text-amber-800 dark:text-amber-200 px-1 py-0.5 rounded ml-1 uppercase">
+                              Protected
+                            </span>
                           </div>
-                        )}
-                        {u.role === 'marketing' && (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
-                            <ShieldCheck size={12} />
-                            <span>Marketing Team (Add & Edit)</span>
-                          </div>
-                        )}
-                        {u.role === 'sales' && (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30">
-                            <Eye size={12} />
-                            <span>Sales Team (View Only)</span>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            {/* Role Switch: Marketing <-> Sales */}
+                            <div className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl shadow-inner">
+                              <button
+                                type="button"
+                                disabled={updatingRoleId === u.id}
+                                onClick={() => handleRoleSwitch(u, 'marketing')}
+                                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                                  u.role === 'marketing'
+                                    ? 'bg-emerald-600 text-white shadow-sm ring-1 ring-emerald-500/20'
+                                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-900/50'
+                                } ${updatingRoleId === u.id ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                title="Switch role to Marketing (Add & Edit permissions)"
+                              >
+                                <ShieldCheck size={13} />
+                                <span>Marketing</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={updatingRoleId === u.id}
+                                onClick={() => handleRoleSwitch(u, 'sales')}
+                                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                                  u.role === 'sales'
+                                    ? 'bg-blue-600 text-white shadow-sm ring-1 ring-blue-500/20'
+                                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-900/50'
+                                } ${updatingRoleId === u.id ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                title="Switch role to Sales (View Only permissions)"
+                              >
+                                <Eye size={13} />
+                                <span>Sales</span>
+                              </button>
+                            </div>
+
+                            {updatingRoleId === u.id && (
+                              <RefreshCw size={13} className="animate-spin text-emerald-500" />
+                            )}
                           </div>
                         )}
                       </td>

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getDatabase } from '../db/database.js';
 import { authenticateToken, requireWrite, requireDelete } from '../middleware/auth.js';
+import { syncVehicleSpecifications } from '../services/dictionarySyncService.js';
 
 const router = Router();
 
@@ -21,20 +22,38 @@ function ensureVehicleSpecsPopulated(db, vehicleId) {
       WHERE option_code = ? AND option_value = ?
     `);
 
+    const findCodeCategory = db.prepare(`
+      SELECT option_type 
+      FROM specification_dictionary 
+      WHERE option_code = ? AND option_type != 'N/A' AND option_type IS NOT NULL AND option_type != ''
+      ORDER BY updated_at DESC LIMIT 1
+    `);
+
     const insertSpec = db.prepare(`
       INSERT OR IGNORE INTO model_specifications 
       (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source)
       VALUES (?, ?, ?, ?, ?, 0, ?)
     `);
 
+    const insertDict = db.prepare(`
+      INSERT OR IGNORE INTO specification_dictionary
+      (option_code, option_value, customer_description, option_type, is_highlighted, updated_at)
+      VALUES (?, ?, ?, ?, 0, CURRENT_TIMESTAMP)
+    `);
+
     db.transaction(() => {
       rawTech.forEach(t => {
         const dictMatch = findDict.get(t.option_code, t.option_value);
-        const rawDesc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
+        let rawDesc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
         const desc = String(rawDesc).trim().toUpperCase();
-        const type = dictMatch?.option_type || 'N/A';
+        let type = dictMatch?.option_type;
+        if (!type || type === 'N/A') {
+          const fallback = findCodeCategory.get(t.option_code);
+          type = fallback?.option_type || 'N/A';
+        }
         const src = dictMatch ? 'dictionary' : 'auto-generated';
         insertSpec.run(vehicleId, t.option_code, t.option_value, desc, type, src);
+        insertDict.run(t.option_code, t.option_value, desc, type);
       });
     })();
   }
@@ -124,32 +143,8 @@ router.get('/', (req, res) => {
     // 1. Ensure specifications are populated from technical_data matching dictionary
     ensureVehicleSpecsPopulated(db, vehicle.id);
 
-    // 2. Automatically sync any newly added dictionary rules to this vehicle where source != 'manual' (customer_description and option_type only, highlight stays vehicle-specific!)
-    db.prepare(`
-      UPDATE model_specifications
-      SET 
-        customer_description = (
-          SELECT d.customer_description 
-          FROM specification_dictionary d 
-          WHERE d.option_code = model_specifications.option_code 
-            AND d.option_value = model_specifications.option_value
-        ),
-        option_type = (
-          SELECT d.option_type 
-          FROM specification_dictionary d 
-          WHERE d.option_code = model_specifications.option_code 
-            AND d.option_value = model_specifications.option_value
-        ),
-        source = 'dictionary',
-        updated_at = CURRENT_TIMESTAMP
-      WHERE vehicle_model_id = ? 
-        AND source != 'manual'
-        AND EXISTS (
-          SELECT 1 FROM specification_dictionary d
-          WHERE d.option_code = model_specifications.option_code 
-            AND d.option_value = model_specifications.option_value
-        )
-    `).run(vehicle.id);
+    // 2. Automatically sync dictionary rules to this vehicle (both exact matches and category fallbacks)
+    syncVehicleSpecifications(db, vehicle.id);
 
     const specifications = db.prepare(`
       SELECT 
@@ -226,7 +221,7 @@ router.post('/save', requireWrite, (req, res) => {
       WHERE option_code = ? 
         AND option_value = ? 
         AND vehicle_model_id != ? 
-        AND source != 'manual'
+        AND (source != 'manual' OR option_type = 'N/A' OR option_type IS NULL)
     `);
 
     const transaction = db.transaction(() => {
@@ -259,6 +254,21 @@ router.post('/save', requireWrite, (req, res) => {
             optionValue,
             vehicleId
           );
+
+          // 4. If optionType is set to a category, cascade that category across dictionary and vehicles
+          if (optionType && optionType !== 'N/A') {
+            db.prepare(`
+              UPDATE specification_dictionary
+              SET option_type = ?, updated_at = CURRENT_TIMESTAMP
+              WHERE option_code = ? AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
+            `).run(optionType, optionCode);
+
+            db.prepare(`
+              UPDATE model_specifications
+              SET option_type = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
+              WHERE option_code = ? AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
+            `).run(optionType, optionCode);
+          }
         }
       }
     });
@@ -318,8 +328,23 @@ router.put('/:id', requireWrite, (req, res) => {
         db.prepare(`
           UPDATE model_specifications
           SET customer_description = ?, option_type = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
-          WHERE option_code = ? AND option_value = ? AND vehicle_model_id != ? AND source != 'manual'
+          WHERE option_code = ? AND option_value = ? AND vehicle_model_id != ? AND (source != 'manual' OR option_type = 'N/A' OR option_type IS NULL)
         `).run(desc, type, spec.option_code, spec.option_value, spec.vehicle_model_id);
+
+        // 4. Cascade category if set
+        if (type && type !== 'N/A') {
+          db.prepare(`
+            UPDATE specification_dictionary
+            SET option_type = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE option_code = ? AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
+          `).run(type, spec.option_code);
+
+          db.prepare(`
+            UPDATE model_specifications
+            SET option_type = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
+            WHERE option_code = ? AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
+          `).run(type, spec.option_code);
+        }
       }
     })();
 

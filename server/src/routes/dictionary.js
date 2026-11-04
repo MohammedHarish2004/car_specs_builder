@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getDatabase } from '../db/database.js';
 import { authenticateToken, requireWrite, requireDelete } from '../middleware/auth.js';
+import { syncDictionaryAndSpecifications } from '../services/dictionarySyncService.js';
 
 const router = Router();
 
@@ -256,43 +257,17 @@ router.post('/sync-to-specifications', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
 
-    const result = db.transaction(() => {
-      const updatedCount = db.prepare(`
-        UPDATE model_specifications
-        SET 
-          customer_description = (
-            SELECT d.customer_description 
-            FROM specification_dictionary d
-            WHERE d.option_code = model_specifications.option_code 
-              AND d.option_value = model_specifications.option_value
-          ),
-          option_type = (
-            SELECT d.option_type 
-            FROM specification_dictionary d
-            WHERE d.option_code = model_specifications.option_code 
-              AND d.option_value = model_specifications.option_value
-          ),
-          source = 'dictionary',
-          updated_at = CURRENT_TIMESTAMP
-        WHERE EXISTS (
-          SELECT 1 
-          FROM specification_dictionary d
-          WHERE d.option_code = model_specifications.option_code 
-            AND d.option_value = model_specifications.option_value
-        )
-      `).run();
-
-      return updatedCount.changes;
-    })();
+    const result = syncDictionaryAndSpecifications(db);
 
     if (req.emitChange) {
-      req.emitChange('dictionary', 'update', { syncedCount: result });
-      req.emitChange('specifications', 'update', { syncedCount: result });
+      req.emitChange('dictionary', 'update', { syncedCount: result.totalUpdated, newEntries: result.newDictEntries });
+      req.emitChange('specifications', 'update', { syncedCount: result.totalUpdated });
     }
 
     res.json({
       success: true,
-      message: `Propagated dictionary rules to ${result} vehicle specification records across all vehicles.`
+      message: `Propagated dictionary rules to ${result.totalUpdated} vehicle specifications across all vehicles (${result.exactUpdated} exact matches, ${result.fallbackUpdated} category fallbacks).`,
+      stats: result
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

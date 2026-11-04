@@ -18,8 +18,22 @@
     "electron": "electron .",
     "electron:dev": "concurrently -n \"SERVER,CLIENT,ELECTRON\" -c \"blue,green,magenta\" \"npm run server\" \"npm run client\" \"wait-on http://localhost:3000 && electron .\"",
     "build": "npm run build:client",
-    "prepare:node": "node -e \"import fs from 'fs'; ['bin', 'data', 'uploads'].forEach(d => { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); }); if (!fs.existsSync('bin/node.exe')) fs.copyFileSync(process.execPath, 'bin/node.exe');\"",
+    "prepare:node": "node -e \"import fs from 'fs'; if (!fs.existsSync('bin')) fs.mkdirSync('bin', { recursive: true }); if (!fs.existsSync('bin/node.exe')) fs.copyFileSync(process.execPath, 'bin/node.exe');\"",
     "dist": "npm run prepare:node && npm run build:client && electron-builder"
+  },
+  "dependencies": {
+    "archiver": "^8.0.0",
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^11.8.1",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^1.4.5-lts.1",
+    "puppeteer": "^19.8.0",
+    "socket.io": "^4.8.4",
+    "xlsx": "^0.18.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
@@ -29,22 +43,21 @@
     "wait-on": "^9.5.1"
   },
   "build": {
-    "appId": "com.motospecone.uae",
+    "appId": "com.motospec.uae",
     "productName": "Moto Spec",
     "asar": false,
     "npmRebuild": false,
     "nodeGypRebuild": false,
-    "icon": "client/src/assets/moto_spec.png",
+    "icon": "build/moto_spec.ico",
     "directories": {
       "output": "dist_electron"
     },
     "files": [
       "main.js",
       "preload.cjs",
+      "build/**/*",
       "client/dist/**/*",
       "server/**/*",
-      "data/**/*",
-      "uploads/**/*",
       "!server/tests/**/*",
       "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
       "!**/node_modules/*/{test,__tests__,tests,powertags,example,examples}",
@@ -57,12 +70,12 @@
         "to": "bin/node.exe"
       },
       {
-        "from": "data",
-        "to": "data"
+        "from": "build",
+        "to": "build"
       },
       {
-        "from": "uploads",
-        "to": "uploads"
+        "from": "server/node_modules",
+        "to": "app/server/node_modules"
       }
     ],
     "win": {
