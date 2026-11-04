@@ -769,10 +769,10 @@ export default function ModelSpecMaster({
                       </>
                     ) : (
                       <>
-                        <Save size={14} />
-                        <span>Save All Changes</span>
+                        <Save size={14} className='text-white/95'/>
+                        <span className='text-white/95'>Save All Changes</span>
                         {hasUnsavedChanges && (
-                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white text-emerald-900">
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold dark:bg-white bg-black text-emerald-900">
                             {unsavedCount}
                           </span>
                         )}
@@ -1144,7 +1144,7 @@ export default function ModelSpecMaster({
               <button
                 type="button"
                 onClick={() => setPendingNavigation(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer transition-colors"
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-500 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer transition-colors"
               >
                 Stay on Page
               </button>
