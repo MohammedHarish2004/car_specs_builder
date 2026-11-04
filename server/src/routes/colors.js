@@ -297,7 +297,7 @@ router.delete('/delete-color/:colorId', requireDelete, (req, res) => {
 router.post('/upload-images', requireWrite, upload.array('images', 20), (req, res) => {
   try {
     const db = getDatabase();
-    const { vehicle_color_id } = req.body;
+    const vehicle_color_id = req.body.vehicle_color_id || req.body.colorId;
 
     if (!vehicle_color_id) {
       if (req.files) {
@@ -399,7 +399,7 @@ router.post('/upload-images', requireWrite, upload.array('images', 20), (req, re
     transaction();
 
     if (req.emitChange) {
-      req.emitChange('colors', 'update', { colorId: colorId, images: inserted });
+      req.emitChange('colors', 'update', { colorId: vehicle_color_id, images: inserted });
     }
 
     res.json({

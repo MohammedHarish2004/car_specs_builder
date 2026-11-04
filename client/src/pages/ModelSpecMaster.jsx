@@ -30,7 +30,7 @@ export default function ModelSpecMaster({
   showToast,
   isFullScreen = false
 }) {
-  const { canEdit, canDelete } = useAuth();
+  const { canEdit, canDelete, isSales } = useAuth();
   // Cascading Filter Selection State
   const [filterOptions, setFilterOptions] = useState({
     years: [],
@@ -48,8 +48,7 @@ export default function ModelSpecMaster({
   const [originalSpecs, setOriginalSpecs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [autoSaveStatus, setAutoSaveStatus] = useState('saved'); // 'saved', 'saving', 'error'
-  const debounceTimerRef = useRef({});
+  const [pendingNavigation, setPendingNavigation] = useState(null); // callback fn when navigation is blocked by unsaved changes
 
   // Delete & Multi-select State
   const [selectedSpecIds, setSelectedSpecIds] = useState(new Set());
@@ -72,22 +71,37 @@ export default function ModelSpecMaster({
 
       const res = await api.getSpecFilters({
         modelYear: yearToUse,
+        hasMaterialNo: isSales ? 'true' : '',
       });
       if (res.success) {
-        setFilterOptions(res.filters);
+        let vehicleModels = res.filters.vehicleModels || [];
+        if (isSales) {
+          vehicleModels = vehicleModels.filter(v => v.material_no && String(v.material_no).trim() !== '');
+        }
+
+        const years = isSales
+          ? Array.from(new Set(vehicleModels.map(v => String(v.model_year)))).sort((a, b) => b.localeCompare(a))
+          : (res.filters.years || []);
+
+        setFilterOptions({
+          ...res.filters,
+          years,
+          vehicleModels,
+        });
+
         // Default to first year if none selected
         let activeYear = selectedYear;
-        if (!activeYear && res.filters.years && res.filters.years.length > 0) {
-          activeYear = res.filters.years[0];
+        if (!activeYear && years && years.length > 0) {
+          activeYear = years[0];
           setSelectedYear(activeYear);
         }
 
         // If no vehicle selected yet, pick first vehicle variant for the active year
-        if (!selectedVehicleId && res.filters.vehicleModels && res.filters.vehicleModels.length > 0) {
+        if (!selectedVehicleId && vehicleModels.length > 0) {
           const matchingModels = activeYear
-            ? res.filters.vehicleModels.filter((m) => String(m.model_year) === String(activeYear))
-            : res.filters.vehicleModels;
-          const first = matchingModels[0] || res.filters.vehicleModels[0];
+            ? vehicleModels.filter((m) => String(m.model_year) === String(activeYear))
+            : vehicleModels;
+          const first = matchingModels[0] || vehicleModels[0];
           if (first) {
             setSelectedVehicleId(String(first.id));
             setSelectedKatashiki(first.katashiki);
@@ -117,16 +131,76 @@ export default function ModelSpecMaster({
     return () => window.removeEventListener('app:entity_change', handler);
   }, [selectedVehicleId]);
 
+  // Calculation of unsaved modifications
+  const unsavedCount = specifications.filter((s, i) => {
+    const orig = originalSpecs[i];
+    if (!orig) return false;
+    return (
+      s.customer_description !== orig.customer_description ||
+      s.option_type !== orig.option_type ||
+      (s.is_highlighted ? 1 : 0) !== (orig.is_highlighted ? 1 : 0)
+    );
+  }).length;
+  const hasUnsavedChanges = unsavedCount > 0;
+
+  // Global navigation blocker & browser reload guard
+  useEffect(() => {
+    window.__checkUnsavedChanges = (proceedFn) => {
+      if (hasUnsavedChanges) {
+        setPendingNavigation(() => proceedFn);
+        return false;
+      }
+      return true;
+    };
+    return () => {
+      delete window.__checkUnsavedChanges;
+    };
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  const checkUnsavedBeforeAction = (actionFn) => {
+    if (hasUnsavedChanges) {
+      setPendingNavigation(() => actionFn);
+      return false;
+    }
+    actionFn();
+    return true;
+  };
+
   // Handle Model Year selection
-  const handleYearChange = async (newYear) => {
+  const proceedYearChange = async (newYear) => {
     setSelectedYear(newYear);
     try {
       const res = await api.getSpecFilters({
         modelYear: newYear,
+        hasMaterialNo: isSales ? 'true' : '',
       });
       if (res.success) {
-        setFilterOptions(res.filters);
-        const modelsForYear = (res.filters.vehicleModels || []).filter(
+        let vehicleModels = res.filters.vehicleModels || [];
+        if (isSales) {
+          vehicleModels = vehicleModels.filter(v => v.material_no && String(v.material_no).trim() !== '');
+        }
+
+        const years = isSales
+          ? Array.from(new Set(vehicleModels.map(v => String(v.model_year)))).sort((a, b) => b.localeCompare(a))
+          : (res.filters.years || []);
+
+        setFilterOptions({
+          ...res.filters,
+          years,
+          vehicleModels,
+        });
+
+        const modelsForYear = vehicleModels.filter(
           (v) => String(v.model_year) === String(newYear)
         );
         const currentStillValid = modelsForYear.some((v) => String(v.id) === String(selectedVehicleId));
@@ -145,8 +219,12 @@ export default function ModelSpecMaster({
     }
   };
 
+  const handleYearChange = (newYear) => {
+    checkUnsavedBeforeAction(() => proceedYearChange(newYear));
+  };
+
   // Handle vehicle selection
-  const handleVehicleSelect = (vehicleId) => {
+  const proceedVehicleSelect = (vehicleId) => {
     setSelectedVehicleId(String(vehicleId));
     const found = (filterOptions.vehicleModels || []).find((v) => String(v.id) === String(vehicleId));
     if (found) {
@@ -157,24 +235,44 @@ export default function ModelSpecMaster({
     }
   };
 
+  const handleVehicleSelect = (vehicleId) => {
+    checkUnsavedBeforeAction(() => proceedVehicleSelect(vehicleId));
+  };
+
   // If a vehicle was passed from Vehicle Models directory
   useEffect(() => {
     if (selectedVehicle) {
+      if (isSales && (!selectedVehicle.material_no || !selectedVehicle.material_no.trim())) {
+        return; // Sales team can only view vehicles with a Material Code
+      }
       setSelectedYear(selectedVehicle.model_year);
       setSelectedKatashiki(selectedVehicle.katashiki || '');
       setSelectedVehicleId(String(selectedVehicle.id));
 
       api.getSpecFilters({
         modelYear: selectedVehicle.model_year,
+        hasMaterialNo: isSales ? 'true' : '',
       }).then((res) => {
         if (res.success) {
-          setFilterOptions(res.filters);
+          let vehicleModels = res.filters.vehicleModels || [];
+          if (isSales) {
+            vehicleModels = vehicleModels.filter(v => v.material_no && String(v.material_no).trim() !== '');
+          }
+          const years = isSales
+            ? Array.from(new Set(vehicleModels.map(v => String(v.model_year)))).sort((a, b) => b.localeCompare(a))
+            : (res.filters.years || []);
+
+          setFilterOptions({
+            ...res.filters,
+            years,
+            vehicleModels,
+          });
         }
       }).catch(console.error);
 
       fetchDetails(selectedVehicle.id);
     }
-  }, [selectedVehicle]);
+  }, [selectedVehicle, isSales]);
 
   // Fetch Details action
   const fetchDetails = async (explicitVehicleId = null) => {
@@ -291,61 +389,15 @@ export default function ModelSpecMaster({
     }
   };
 
-  // Dedicated Auto-Save helper: saves spec and automatically syncs to universal dictionary
-  const autoSaveSpec = async (specId, updatePayload) => {
-    if (!specId) return;
-    try {
-      setAutoSaveStatus('saving');
-      const res = await api.updateSpecificationItem(specId, {
-        ...updatePayload,
-        syncDictionary: true,
-      });
-      if (res.success) {
-        setAutoSaveStatus('saved');
-        setSpecifications(prev => prev.map(s => s.id === specId ? { ...s, ...updatePayload, _isDirty: false } : s));
-        setOriginalSpecs(prev => prev.map(s => s.id === specId ? { ...s, ...updatePayload, _isDirty: false } : s));
-      }
-    } catch (err) {
-      console.error('Auto-save failed:', err);
-      setAutoSaveStatus('error');
-    }
-  };
-
-  // Inline edit handlers with instant auto-save and dictionary sync
+  // Inline edit handlers (Manual Save mode - modifications are held in state until "Save All Changes")
   const handleDescriptionChange = (index, value) => {
     const upperValue = String(value || '').toUpperCase();
     const copy = [...specifications];
     const spec = copy[index];
     if (!spec) return;
 
-    copy[index] = { ...spec, customer_description: upperValue, _isDirty: true };
+    copy[index] = { ...spec, customer_description: upperValue };
     setSpecifications(copy);
-
-    // Debounced auto-save for smooth typing
-    if (debounceTimerRef.current[spec.id]) {
-      clearTimeout(debounceTimerRef.current[spec.id]);
-    }
-    setAutoSaveStatus('saving');
-    debounceTimerRef.current[spec.id] = setTimeout(() => {
-      autoSaveSpec(spec.id, {
-        customer_description: upperValue,
-        option_type: spec.option_type,
-        is_highlighted: spec.is_highlighted ? 1 : 0,
-      });
-    }, 500);
-  };
-
-  const handleDescriptionBlur = (index) => {
-    const spec = specifications[index];
-    if (!spec) return;
-    if (debounceTimerRef.current[spec.id]) {
-      clearTimeout(debounceTimerRef.current[spec.id]);
-    }
-    autoSaveSpec(spec.id, {
-      customer_description: spec.customer_description,
-      option_type: spec.option_type,
-      is_highlighted: spec.is_highlighted ? 1 : 0,
-    });
   };
 
   const handleTypeChange = (index, value) => {
@@ -353,14 +405,8 @@ export default function ModelSpecMaster({
     const spec = copy[index];
     if (!spec) return;
 
-    copy[index] = { ...spec, option_type: value, _isDirty: false };
+    copy[index] = { ...spec, option_type: value };
     setSpecifications(copy);
-
-    autoSaveSpec(spec.id, {
-      customer_description: spec.customer_description,
-      option_type: value,
-      is_highlighted: spec.is_highlighted ? 1 : 0,
-    });
   };
 
   const handleHighlightChange = (index, isChecked) => {
@@ -369,36 +415,24 @@ export default function ModelSpecMaster({
     if (!spec) return;
 
     const newHighlight = isChecked ? 1 : 0;
-    copy[index] = { ...spec, is_highlighted: newHighlight, _isDirty: false };
+    copy[index] = { ...spec, is_highlighted: newHighlight };
     setSpecifications(copy);
-
-    autoSaveSpec(spec.id, {
-      customer_description: spec.customer_description,
-      option_type: spec.option_type,
-      is_highlighted: newHighlight,
-    });
   };
 
-  // Auto-generate / reset description to concatenated format with auto-save
+  // Auto-generate / reset description to concatenated format Code - Value
   const handleAutoConcatDescription = (index) => {
     const copy = [...specifications];
     const spec = copy[index];
     if (!spec) return;
 
     const newDesc = `${spec.option_code} - ${spec.option_value}`.toUpperCase();
-    copy[index] = { ...spec, customer_description: newDesc, _isDirty: false };
+    copy[index] = { ...spec, customer_description: newDesc };
     setSpecifications(copy);
-
-    autoSaveSpec(spec.id, {
-      customer_description: newDesc,
-      option_type: spec.option_type,
-      is_highlighted: spec.is_highlighted ? 1 : 0,
-    });
   };
 
-  // Save all specifications (Batch Manual Save fallback)
+  // Save all specifications (Manual Save with dictionary sync)
   const handleSave = async () => {
-    if (!vehicle) return;
+    if (!vehicle) return false;
     try {
       setSaving(true);
       const res = await api.saveSpecifications({
@@ -408,21 +442,23 @@ export default function ModelSpecMaster({
       });
 
       if (res.success) {
-        setOriginalSpecs(specifications.map(s => ({ ...s, _isDirty: false })));
-        setSpecifications(specifications.map(s => ({ ...s, _isDirty: false })));
-        setAutoSaveStatus('saved');
+        setOriginalSpecs(specifications.map((s) => ({ ...s })));
+        setSpecifications(specifications.map((s) => ({ ...s })));
         if (showToast) {
           showToast({
             type: 'success',
             title: 'Specifications Saved',
-            message: 'Vehicle specifications saved and auto-synced to Reusable Dictionary.',
+            message: `Saved ${specifications.length} specifications and synced to Reusable Dictionary.`,
           });
         }
+        return true;
       }
+      return false;
     } catch (err) {
       if (showToast) {
         showToast({ type: 'error', title: 'Save Failed', message: err.message });
       }
+      return false;
     } finally {
       setSaving(false);
     }
@@ -430,13 +466,15 @@ export default function ModelSpecMaster({
 
   // Revert unsaved edits
   const handleRevertAll = () => {
-    setSpecifications(originalSpecs.map(s => ({ ...s })));
+    setSpecifications(originalSpecs.map((s) => ({ ...s })));
+    if (showToast) {
+      showToast({
+        type: 'info',
+        title: 'Changes Reverted',
+        message: 'All unsaved modifications have been restored.',
+      });
+    }
   };
-
-  const hasUnsavedChanges = specifications.some((s, i) => {
-    const orig = originalSpecs[i];
-    return !orig || s.customer_description !== orig.customer_description || s.option_type !== orig.option_type;
-  });
 
   // Filtered specifications for display
   const filteredSpecs = specifications.filter(spec => {
@@ -574,7 +612,8 @@ export default function ModelSpecMaster({
             <SearchableSelect
               options={((filterOptions.vehicleModels || []).length > 0
                 ? (filterOptions.vehicleModels || []).filter(
-                    (v) => !selectedYear || String(v.model_year) === String(selectedYear)
+                    (v) => (!selectedYear || String(v.model_year) === String(selectedYear)) &&
+                           (!isSales || (v.material_no && String(v.material_no).trim() !== ''))
                   )
                 : []
               ).map((v) => {
@@ -697,40 +736,74 @@ export default function ModelSpecMaster({
                 </div>
               )}
 
-              {canEdit && hasUnsavedChanges && (
-                <button
-                  onClick={handleRevertAll}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors"
-                >
-                  <RotateCcw size={13} />
-                  Revert
-                </button>
+              {canEdit && (
+                <>
+                  {hasUnsavedChanges && (
+                    <button
+                      type="button"
+                      onClick={handleRevertAll}
+                      className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors cursor-pointer"
+                      title="Revert all unsaved edits on this vehicle"
+                    >
+                      <RotateCcw size={13} />
+                      <span>Revert</span>
+                    </button>
+                  )}
+
+                  {/* Manual Save All Changes Button */}
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={saving || !vehicle}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50 ${
+                      hasUnsavedChanges
+                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/60 ring-2 ring-emerald-500/40 animate-pulse'
+                        : 'bg-emerald-700/80 hover:bg-emerald-600 text-white border border-emerald-500/50'
+                    }`}
+                    title="Save all changes and sync all specifications to the Reusable Dictionary"
+                  >
+                    {saving ? (
+                      <>
+                        <RefreshCw size={14} className="animate-spin text-white" />
+                        <span>Saving Changes...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save size={14} />
+                        <span>Save All Changes</span>
+                        {hasUnsavedChanges && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-white text-emerald-900">
+                            {unsavedCount}
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </button>
+
+                  {/* Status Indicator */}
+                  <div
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border ${
+                      hasUnsavedChanges
+                        ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                        : 'bg-slate-900 text-slate-400 border-slate-800'
+                    }`}
+                  >
+                    {hasUnsavedChanges ? (
+                      <>
+                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping shrink-0" />
+                        <span>{unsavedCount} Unsaved Change{unsavedCount > 1 ? 's' : ''}</span>
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 size={13} className="text-emerald-400 shrink-0" />
+                        <span className="text-emerald-400">All Changes Saved</span>
+                      </>
+                    )}
+                  </div>
+                </>
               )}
 
-              {canEdit ? (
-                <div
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border shadow-sm ${
-                    autoSaveStatus === 'saving' || saving
-                      ? 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-500/30'
-                      : autoSaveStatus === 'error'
-                      ? 'bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300 dark:border-rose-500/30'
-                      : 'bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-300 dark:border-emerald-500/30'
-                  }`}
-                  title="All edits automatically save and immediately update the Reusable Dictionary and PDF output"
-                >
-                  {autoSaveStatus === 'saving' || saving ? (
-                    <>
-                      <RefreshCw size={13} className="animate-spin text-amber-600 dark:text-amber-400" />
-                      <span>Auto-saving & Syncing...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 size={14} className="text-emerald-600 dark:text-emerald-400" />
-                      <span>Saved & Synced to Dictionary</span>
-                    </>
-                  )}
-                </div>
-              ) : (
+              {!canEdit && (
                 <div className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-300 dark:border-slate-700">
                   Sales View (Read Only)
                 </div>
@@ -788,7 +861,12 @@ export default function ModelSpecMaster({
                 ) : (
                   filteredSpecs.map((spec, idx) => {
                     const realIndex = specifications.findIndex(s => s.id === spec.id);
-                    const isDirty = spec._isDirty;
+                    const orig = originalSpecs[realIndex];
+                    const isDirty = orig && (
+                      spec.customer_description !== orig.customer_description ||
+                      spec.option_type !== orig.option_type ||
+                      (spec.is_highlighted ? 1 : 0) !== (orig.is_highlighted ? 1 : 0)
+                    );
                     const isActive = activeSpecIndex === idx;
 
                     return (
@@ -847,7 +925,6 @@ export default function ModelSpecMaster({
                               value={spec.customer_description || ''}
                               readOnly={!canEdit}
                               onFocus={() => setActiveSpecIndex(idx)}
-                              onBlur={() => canEdit && handleDescriptionBlur(realIndex)}
                               onKeyDown={(e) => handleSpecInputKeyDown(e, idx)}
                               onChange={(e) => canEdit && handleDescriptionChange(realIndex, e.target.value.toUpperCase())}
                               className={`w-full min-w-[240px] bg-slate-900 border rounded-lg px-3.5 py-2 text-xs text-white focus:outline-none font-medium shadow-inner uppercase transition-all ${
@@ -855,6 +932,8 @@ export default function ModelSpecMaster({
                                   ? 'border-slate-800 cursor-default opacity-85'
                                   : isActive
                                   ? 'border-emerald-500 ring-1 ring-emerald-500/40 bg-slate-900/90'
+                                  : isDirty
+                                  ? 'border-amber-500/80 bg-amber-950/10'
                                   : 'border-slate-700/80 focus:border-emerald-500'
                               }`}
                               placeholder={canEdit ? 'ENTER CUSTOMER SPECIFICATION DESCRIPTION...' : '—'}
@@ -1034,6 +1113,82 @@ export default function ModelSpecMaster({
               >
                 <Trash2 size={13} className={isDeleting ? 'animate-spin' : ''} style={{ color: '#ffffff' }} />
                 <span style={{ color: '#ffffff' }}>{isDeleting ? 'Deleting...' : `Delete ${selectedSpecIds.size} Options`}</span>
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Unsaved Changes Navigation Confirmation Modal */}
+      {pendingNavigation && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[10000] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-amber-200 dark:border-amber-500/30 space-y-4 animate-in zoom-in-95">
+            <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 flex items-center justify-center shrink-0">
+                <AlertCircle size={22} className="text-amber-600 dark:text-amber-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Unsaved Changes</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  You have {unsavedCount} unsaved modification{unsavedCount > 1 ? 's' : ''} on this vehicle
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/40 text-xs text-amber-800 dark:text-amber-200 leading-relaxed">
+              Are you sure you want to navigate away without saving? If you leave now, all your edits on this vehicle specification sheet will be lost.
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setPendingNavigation(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold cursor-pointer transition-colors"
+              >
+                Stay on Page
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextAction = pendingNavigation;
+                  setPendingNavigation(null);
+                  setSpecifications(originalSpecs.map(s => ({ ...s })));
+                  if (typeof nextAction === 'function') {
+                    nextAction();
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/50 text-xs font-bold cursor-pointer transition-colors"
+              >
+                Discard & Leave
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  const saved = await handleSave();
+                  if (saved) {
+                    const nextAction = pendingNavigation;
+                    setPendingNavigation(null);
+                    if (typeof nextAction === 'function') {
+                      nextAction();
+                    }
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold shadow-md shadow-emerald-950/40 cursor-pointer transition-all inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                style={{ color: '#ffffff' }}
+              >
+                {saving ? (
+                  <>
+                    <RefreshCw size={13} className="animate-spin text-white" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save size={13} />
+                    <span>Save & Proceed</span>
+                  </>
+                )}
               </button>
             </div>
           </div>

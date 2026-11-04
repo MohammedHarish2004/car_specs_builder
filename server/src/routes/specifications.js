@@ -46,9 +46,13 @@ router.get('/filters', (req, res) => {
     const db = getDatabase();
     const { modelYear, katashiki } = req.query;
 
-    let years = db.prepare(`SELECT DISTINCT model_year FROM vehicle_models ORDER BY model_year DESC`).all().map(r => r.model_year);
+    const isSales = req.user && req.user.role === 'sales';
+    const hasMaterialFilter = isSales || req.query.hasMaterialNo === 'true' || req.query.hasMaterialNo === '1';
+    const matFilter = hasMaterialFilter ? ` AND material_no IS NOT NULL AND TRIM(material_no) != ''` : '';
+
+    let years = db.prepare(`SELECT DISTINCT model_year FROM vehicle_models WHERE 1=1 ${matFilter} ORDER BY model_year DESC`).all().map(r => r.model_year);
     
-    let kataQuery = `SELECT DISTINCT katashiki FROM vehicle_models WHERE katashiki IS NOT NULL AND katashiki != ''`;
+    let kataQuery = `SELECT DISTINCT katashiki FROM vehicle_models WHERE katashiki IS NOT NULL AND katashiki != '' ${matFilter}`;
     const kataParams = [];
     if (modelYear) {
       kataQuery += ` AND model_year = ?`;
@@ -61,7 +65,7 @@ router.get('/filters', (req, res) => {
     let modelsQuery = `
       SELECT id, model_year, katashiki, sfx, material_no, car_name, car_description
       FROM vehicle_models
-      WHERE katashiki IS NOT NULL AND katashiki != ''
+      WHERE katashiki IS NOT NULL AND katashiki != '' ${matFilter}
     `;
     const mParams = [];
     if (modelYear) {
@@ -89,6 +93,7 @@ router.get('/', (req, res) => {
   try {
     const db = getDatabase();
     const { vehicleId, modelYear, katashiki, sfx } = req.query;
+    const isSales = req.user && req.user.role === 'sales';
 
     let vehicle = null;
     if (vehicleId) {
@@ -107,10 +112,12 @@ router.get('/', (req, res) => {
       vehicle = db.prepare(vQuery).get(...vParams);
     }
 
-    if (!vehicle) {
+    if (!vehicle || (isSales && (!vehicle.material_no || !vehicle.material_no.trim()))) {
       return res.status(404).json({
         success: false,
-        error: 'No matching vehicle found with the selected Model Year and Katashiki.',
+        error: isSales
+          ? 'Sales team can only view specifications for vehicles with a valid Material Code.'
+          : 'No matching vehicle found with the selected Model Year and Katashiki.',
       });
     }
 

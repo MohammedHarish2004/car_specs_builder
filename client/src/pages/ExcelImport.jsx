@@ -31,8 +31,63 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
   const [processing, setProcessing] = useState(false);
   const [importSummary, setImportSummary] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [downloadingTemplate, setDownloadingTemplate] = useState(false);
 
   const fileInputRef = useRef(null);
+
+  // Download Sample Excel Template via Blob API
+  const handleDownloadTemplate = async (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (downloadingTemplate) return;
+
+    try {
+      setDownloadingTemplate(true);
+      const blob = await api.downloadExcelTemplate();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.setAttribute('download', 'Moto_Spec_Car_Spec_Template.xlsx');
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1500);
+
+      if (showToast) {
+        showToast({
+          type: 'success',
+          title: 'Template Downloaded',
+          message: 'Moto_Spec_Car_Spec_Template.xlsx downloaded successfully.',
+        });
+      }
+    } catch (err) {
+      console.error('Failed to download template via API client, attempting fallback:', err);
+      try {
+        const token = localStorage.getItem('motospec_token') || localStorage.getItem('arabia_one_token');
+        const downloadUrl = token
+          ? `/api/excel/template?token=${encodeURIComponent(token)}`
+          : '/api/excel/template';
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.setAttribute('download', 'Moto_Spec_Car_Spec_Template.xlsx');
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } catch (fallbackErr) {
+        if (showToast) {
+          showToast({
+            type: 'error',
+            title: 'Download Failed',
+            message: err.message || 'Unable to download template spreadsheet.',
+          });
+        }
+      }
+    } finally {
+      setDownloadingTemplate(false);
+    }
+  };
 
   // File selection & preview
   const handleFileChange = async (selectedFile) => {
@@ -178,15 +233,20 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <a
-              href="/api/excel/template"
-              download="Arabia_One_Car_Spec_Template.xlsx"
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 hover:border-emerald-500 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm active:scale-95"
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              disabled={downloadingTemplate}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/30 hover:border-emerald-500 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer disabled:opacity-50"
               title="Download standard Excel matrix template with Option Code and Value columns"
             >
-              <Download size={14} className="text-emerald-600 dark:text-emerald-400" />
-              <span>Download Sample Template (.xlsx)</span>
-            </a>
+              {downloadingTemplate ? (
+                <RefreshCw size={14} className="animate-spin text-emerald-600 dark:text-emerald-400" />
+              ) : (
+                <Download size={14} className="text-emerald-600 dark:text-emerald-400" />
+              )}
+              <span>{downloadingTemplate ? 'Downloading...' : 'Download Sample Template (.xlsx)'}</span>
+            </button>
 
             <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-400 font-mono bg-slate-100 dark:bg-slate-950/60 px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800">
               <span>Doc <strong className="text-emerald-600 dark:text-emerald-400 font-bold">#{docNo}</strong></span>
@@ -237,16 +297,20 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
                   <span>Choose Excel File from Computer</span>
                 </button>
 
-                <a
-                  href="/api/excel/template"
-                  download="Arabia_One_Car_Spec_Template.xlsx"
-                  onClick={(e) => e.stopPropagation()}
-                  className="px-4 py-3 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-semibold text-xs border border-slate-300 dark:border-slate-700 hover:border-emerald-500 transition-all inline-flex items-center gap-2 shadow-sm"
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  disabled={downloadingTemplate}
+                  className="px-4 py-3 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white font-semibold text-xs border border-slate-300 dark:border-slate-700 hover:border-emerald-500 transition-all inline-flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
                   title="Download standard Excel matrix template"
                 >
-                  <Download size={15} className="text-emerald-600 dark:text-emerald-400" />
-                  <span>Download Sample Template</span>
-                </a>
+                  {downloadingTemplate ? (
+                    <RefreshCw size={15} className="animate-spin text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Download size={15} className="text-emerald-600 dark:text-emerald-400" />
+                  )}
+                  <span>{downloadingTemplate ? 'Downloading...' : 'Download Sample Template'}</span>
+                </button>
               </div>
 
               <div className="flex flex-wrap items-center justify-center gap-6 pt-4 text-[11px] text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-slate-800/80">

@@ -31,7 +31,7 @@ export default function Navbar({
   onOpenChangePassword,
   onOpenAutoBackup,
 }) {
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, isSales } = useAuth();
   const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const getRoleBadge = () => {
@@ -149,8 +149,8 @@ export default function Navbar({
           <span className="hidden sm:inline" style={{ color: '#ffffff' }}>PDF</span>
         </button>
 
-        {/* Quick Action: Auto Backup Modal */}
-        {onOpenAutoBackup && (
+        {/* Quick Action: Auto Backup Modal (Hidden for Sales Team) */}
+        {onOpenAutoBackup && !isSales && (
           <button
             type="button"
             onClick={onOpenAutoBackup}

@@ -123,12 +123,22 @@ export default function App() {
   }, [isAuthenticated]);
 
   const handleTabChange = (tab) => {
-    navigate(tab === 'dashboard' ? '/dashboard' : `/${tab}`);
+    const proceed = () => navigate(tab === 'dashboard' ? '/dashboard' : `/${tab}`);
+    if (window.__checkUnsavedChanges && !window.__checkUnsavedChanges(proceed)) {
+      return;
+    }
+    proceed();
   };
 
   const handleSelectVehicle = (vehicle, targetTab) => {
-    setSelectedVehicle(vehicle);
-    navigate(`/${targetTab}`);
+    const proceed = () => {
+      setSelectedVehicle(vehicle);
+      navigate(`/${targetTab}`);
+    };
+    if (window.__checkUnsavedChanges && !window.__checkUnsavedChanges(proceed)) {
+      return;
+    }
+    proceed();
   };
 
   const getPageTitle = () => {

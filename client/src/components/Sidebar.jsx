@@ -56,7 +56,7 @@ export default function Sidebar({
       >
         {/* Brand Header */}
         <div className="h-20 flex items-center justify-between px-3 border-b border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-950/70 backdrop-blur shrink-0">
-          <div className="flex items-center justify-center w-full h-full p-1.5">
+          <div className="flex items-center me-3 py-1.5 justify-center w-full h-full p-1.5">
             <img src={darklogo} alt="MotoSpec" className="w-full h-full object-contain block dark:hidden" />
             <img src={logo} alt="MotoSpec" className="w-full h-full object-contain hidden dark:block" />
           </div>

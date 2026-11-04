@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Settings as SettingsIcon,
   Folder,
@@ -23,8 +23,7 @@ export default function AutoBackupModal({ isOpen, onClose, showToast }) {
   const [latestRun, setLatestRun] = useState(null);
   const [isDbSynced, setIsDbSynced] = useState(false);
   const [historyLogs, setHistoryLogs] = useState([]);
-  const [showFolderInputModal, setShowFolderInputModal] = useState(false);
-  const [manualFolderInput, setManualFolderInput] = useState('');
+  const folderInputRef = useRef(null);
   const [savingFolder, setSavingFolder] = useState(false);
 
   const fetchBackupStatus = async () => {
@@ -36,9 +35,6 @@ export default function AutoBackupModal({ isOpen, onClose, showToast }) {
         setLatestRun(res.latestRun);
         setIsDbSynced(res.isDbSyncedInBackup);
         setHistoryLogs((res.historyLogs || []).slice(0, 10));
-        if (res.config?.backupDir) {
-          setManualFolderInput(res.config.backupDir);
-        }
       }
     } catch (err) {
       console.error('Failed to load auto backup status:', err);
@@ -86,22 +82,55 @@ export default function AutoBackupModal({ isOpen, onClose, showToast }) {
     return `${datePart}, ${timePart}`;
   };
 
-  // Change backup directory
+  // Change backup directory using native electron dialog or direct file input chooser (no text input modal)
   const handleChangeFolder = async () => {
-    // If in Electron app, use native folder dialog
+    // 1. If in Electron desktop app, invoke native electron folder picker dialog
     if (window.electronAPI && typeof window.electronAPI.invoke === 'function') {
       try {
         const res = await window.electronAPI.invoke('select-auto-backup-folder');
         if (res && res.path) {
           await saveNewFolder(res.path);
+          return;
+        }
+        if (res && res.canceled) {
+          return;
         }
       } catch (err) {
         console.error('Electron folder selection error:', err);
-        setShowFolderInputModal(true);
       }
-    } else {
-      // In web browser, show modal input prompt
-      setShowFolderInputModal(true);
+    }
+
+    // 2. Browser file input chooser (no text input!)
+    if (folderInputRef.current) {
+      folderInputRef.current.value = '';
+      folderInputRef.current.click();
+    }
+  };
+
+  const handleFolderChosen = async (e) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const first = files[0];
+    // In Electron / desktop environments, first.path contains the absolute filesystem path
+    if (first.path) {
+      const sep = first.path.includes('\\') ? '\\' : '/';
+      const parts = first.path.split(sep);
+      // Remove filename to get parent directory path
+      parts.pop();
+      const folderPath = parts.join(sep);
+      if (folderPath) {
+        await saveNewFolder(folderPath);
+        return;
+      }
+    }
+
+    // In web browser environments (where sandbox hides absolute drive paths):
+    // Derive directory from webkitRelativePath (e.g. "BackupFolder/subfile.ext") or file name
+    const rel = first.webkitRelativePath || '';
+    const dirName = rel.split('/')[0] || first.name;
+    if (dirName) {
+      await saveNewFolder(dirName);
     }
   };
 
@@ -112,7 +141,6 @@ export default function AutoBackupModal({ isOpen, onClose, showToast }) {
       const res = await api.setAutoBackupFolder(folderPath.trim());
       if (res.success) {
         setConfig(res.config);
-        setShowFolderInputModal(false);
         if (showToast) {
           showToast({
             type: 'success',
@@ -406,64 +434,16 @@ export default function AutoBackupModal({ isOpen, onClose, showToast }) {
         </div>
       </div>
 
-      {/* Manual Folder Input Modal (Web Fallback) */}
-      {showFolderInputModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <Folder className="text-blue-600" size={20} />
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Set Backup Folder Path
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowFolderInputModal(false)}
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Enter the absolute folder path on the server host where backups will be stored.
-              The database will be saved in the root, and images in the <code>uploads/</code> subfolder.
-            </p>
-
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold uppercase text-slate-400">
-                Directory Path
-              </label>
-              <input
-                type="text"
-                value={manualFolderInput}
-                onChange={(e) => setManualFolderInput(e.target.value)}
-                placeholder="e.g. C:\Users\User\Downloads\BK or /var/backups"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-xs text-slate-900 dark:text-slate-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowFolderInputModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => saveNewFolder(manualFolderInput)}
-                disabled={savingFolder || !manualFolderInput.trim()}
-                className="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-md transition disabled:opacity-50"
-              >
-                {savingFolder ? 'Saving...' : 'Save Folder'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Native Directory / File Input Chooser (No text input) */}
+      <input
+        type="file"
+        ref={folderInputRef}
+        webkitdirectory="true"
+        directory="true"
+        multiple
+        className="hidden"
+        onChange={handleFolderChosen}
+      />
     </div>
   );
 }

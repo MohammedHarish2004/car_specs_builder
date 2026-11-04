@@ -18,6 +18,9 @@ router.use(authenticateToken);
 router.get('/vehicles', (req, res) => {
   try {
     const db = getDatabase();
+    const isSales = req.user && req.user.role === 'sales';
+    const matFilter = isSales ? ` WHERE v.material_no IS NOT NULL AND TRIM(v.material_no) != ''` : '';
+
     const vehicles = db.prepare(`
       SELECT 
         v.id,
@@ -33,6 +36,7 @@ router.get('/vehicles', (req, res) => {
          JOIN vehicle_colors c ON img.vehicle_color_id = c.id 
          WHERE c.vehicle_model_id = v.id) as total_images
       FROM vehicle_models v
+      ${matFilter}
       ORDER BY v.katashiki ASC, v.model_year DESC
     `).all();
 
@@ -51,9 +55,10 @@ router.get('/vehicle/:id', (req, res) => {
   try {
     const db = getDatabase();
     const vehicleId = req.params.id;
+    const isSales = req.user && req.user.role === 'sales';
 
     const vehicle = db.prepare(`SELECT * FROM vehicle_models WHERE id = ?`).get(vehicleId);
-    if (!vehicle) {
+    if (!vehicle || (isSales && (!vehicle.material_no || !vehicle.material_no.trim()))) {
       return res.status(404).json({ success: false, error: 'Vehicle not found' });
     }
 
@@ -122,6 +127,13 @@ router.post('/generate', async (req, res) => {
 
     if (!vehicleId) {
       return res.status(400).json({ success: false, error: 'vehicleId is required' });
+    }
+
+    const db = getDatabase();
+    const isSales = req.user && req.user.role === 'sales';
+    const vehicle = db.prepare('SELECT * FROM vehicle_models WHERE id = ?').get(vehicleId);
+    if (!vehicle || (isSales && (!vehicle.material_no || !vehicle.material_no.trim()))) {
+      return res.status(403).json({ success: false, error: 'Sales team can only generate PDFs for vehicles with a valid Material Code.' });
     }
 
     const result = await generateVehicleSpecPdf({

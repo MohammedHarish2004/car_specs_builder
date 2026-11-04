@@ -23,7 +23,7 @@ import { useAuth } from '../context/AuthContext';
 import SearchableSelect from '../components/SearchableSelect';
 
 export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, isFullScreen = false }) {
-  const { canEdit } = useAuth();
+  const { canEdit, isSales } = useAuth();
   const [vehicles, setVehicles] = useState([]);
   const [currentVehicleId, setCurrentVehicleId] = useState(selectedVehicle ? selectedVehicle.id : null);
   const [vehicleDetails, setVehicleDetails] = useState(null);
@@ -65,11 +65,14 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
       setLoadingVehicles(true);
       const res = await api.getPdfVehicles();
       if (res.success && res.vehicles) {
-        setVehicles(res.vehicles);
-        if (!currentVehicleId && res.vehicles.length > 0) {
-          const initial = selectedVehicle
-            ? res.vehicles.find((v) => v.id === selectedVehicle.id) || res.vehicles[0]
-            : res.vehicles[0];
+        const eligibleVehicles = isSales
+          ? res.vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
+          : res.vehicles;
+        setVehicles(eligibleVehicles);
+        if (!currentVehicleId && eligibleVehicles.length > 0) {
+          const initial = (selectedVehicle && (!isSales || (selectedVehicle.material_no && String(selectedVehicle.material_no).trim() !== '')))
+            ? eligibleVehicles.find((v) => v.id === selectedVehicle.id) || eligibleVehicles[0]
+            : eligibleVehicles[0];
           setCurrentVehicleId(initial.id);
         }
       }
@@ -124,9 +127,12 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
 
   useEffect(() => {
     if (selectedVehicle?.id) {
+      if (isSales && (!selectedVehicle.material_no || String(selectedVehicle.material_no).trim() === '')) {
+        return;
+      }
       setCurrentVehicleId(selectedVehicle.id);
     }
-  }, [selectedVehicle]);
+  }, [selectedVehicle, isSales]);
 
   useEffect(() => {
     if (currentVehicleId) {
@@ -136,7 +142,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
 
   // Handle saving Car Name & Description directly to vehicle_models
   const handleSaveCarDetails = async () => {
-    if (!currentVehicleId) return;
+    if (!currentVehicleId || !canEdit || isSales) return;
     try {
       setIsSavingDetails(true);
       const res = await api.updateCarDetails(currentVehicleId, {
@@ -356,7 +362,9 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
             Select Vehicle Model (Car Model &bull; Name) *
           </label>
           <SearchableSelect
-            options={vehicles.map((v) => {
+            options={vehicles
+              .filter((v) => !isSales || (v.material_no && String(v.material_no).trim() !== ''))
+              .map((v) => {
               const sfxPart = v.sfx ? ` [${v.sfx}]` : '';
               const carNamePart = v.car_name ? ` — ${v.car_name}` : '';
               const matPart = v.material_no && String(v.material_no).trim() !== '' ? ` | MAT: ${v.material_no.trim()}` : '';
@@ -399,16 +407,28 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Marketing Car Name */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    Car Marketing Name (Shown as Main PDF Title)
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-slate-300">
+                      Car Marketing Name (Shown as Main PDF Title)
+                    </label>
+                    {(!canEdit || isSales) && (
+                      <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                        Read Only
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={carName}
                     onChange={(e) => setCarName(e.target.value)}
                     onBlur={handleSaveCarDetails}
+                    disabled={!canEdit || isSales}
                     placeholder="e.g. Toyota Hilux 4x4 Double Cabin"
-                    className="w-full bg-slate-900 border border-slate-700 focus:border-teal-500 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-medium shadow-inner"
+                    className={`w-full bg-slate-900 border rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-600 font-medium shadow-inner transition-colors ${
+                      (!canEdit || isSales)
+                        ? 'border-slate-800 opacity-60 cursor-not-allowed bg-slate-950/60'
+                        : 'border-slate-700 focus:border-teal-500 focus:outline-none'
+                    }`}
                   />
                   <p className="text-[10px] text-slate-500 mt-1">
                     Appears in bold blue at top left of spec sheet.
@@ -417,16 +437,28 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
 
                 {/* Marketing Car Description */}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-300 mb-1">
-                    Car Description / Subtitle
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[11px] font-bold text-slate-300">
+                      Car Description / Subtitle
+                    </label>
+                    {(!canEdit || isSales) && (
+                      <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">
+                        Read Only
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={carDescription}
                     onChange={(e) => setCarDescription(e.target.value)}
                     onBlur={handleSaveCarDetails}
+                    disabled={!canEdit || isSales}
                     placeholder="e.g. 2026 GLX Petrol, GCC, THAILAND"
-                    className="w-full bg-slate-900 border border-slate-700 focus:border-teal-500 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-medium shadow-inner"
+                    className={`w-full bg-slate-900 border rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-slate-600 font-medium shadow-inner transition-colors ${
+                      (!canEdit || isSales)
+                        ? 'border-slate-800 opacity-60 cursor-not-allowed bg-slate-950/60'
+                        : 'border-slate-700 focus:border-teal-500 focus:outline-none'
+                    }`}
                   />
                   <p className="text-[10px] text-slate-500 mt-1">
                     Appears directly underneath the main title.

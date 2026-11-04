@@ -28,12 +28,13 @@ export async function apiRequest(endpoint, options = {}) {
     const res = await fetch(url, config);
     const contentType = res.headers.get('content-type');
 
-    if (contentType && contentType.includes('application/pdf')) {
-      return res.blob();
-    }
-
-    const data = await res.json();
     if (!res.ok) {
+      let errorMsg = `HTTP ${res.status}: ${res.statusText}`;
+      try {
+        const errData = await res.json();
+        if (errData?.error) errorMsg = errData.error;
+      } catch (e) {}
+
       if (res.status === 401) {
         localStorage.removeItem('motospec_token');
         localStorage.removeItem('motospec_user');
@@ -41,8 +42,20 @@ export async function apiRequest(endpoint, options = {}) {
         localStorage.removeItem('arabia_one_user');
         window.dispatchEvent(new Event('auth:unauthorized'));
       }
-      throw new Error(data.error || `HTTP ${res.status}: ${res.statusText}`);
+      throw new Error(errorMsg);
     }
+
+    if (contentType && (
+      contentType.includes('application/pdf') ||
+      contentType.includes('spreadsheet') ||
+      contentType.includes('excel') ||
+      contentType.includes('octet-stream') ||
+      contentType.includes('zip')
+    )) {
+      return res.blob();
+    }
+
+    const data = await res.json();
     return data;
   } catch (err) {
     console.error(`API Error on ${endpoint}:`, err);
@@ -72,12 +85,11 @@ export const api = {
   // Vehicles
   getVehicles: (params = {}) => {
     const searchParams = new URLSearchParams();
-    if (params.search) searchParams.append('search', params.search);
-    if (params.modelYear) searchParams.append('modelYear', params.modelYear);
-    if (params.baseModel) searchParams.append('baseModel', params.baseModel);
-    if (params.katashiki) searchParams.append('katashiki', params.katashiki);
-    if (params.modelCode) searchParams.append('modelCode', params.modelCode);
-    if (params.sfx) searchParams.append('sfx', params.sfx);
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        searchParams.append(key, String(val));
+      }
+    });
     const qs = searchParams.toString();
     return apiRequest(`/vehicles${qs ? `?${qs}` : ''}`);
   },
@@ -86,6 +98,7 @@ export const api = {
   updateVehicle: (id, data) => apiRequest(`/vehicles/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   updateCarDetails: (id, data) => apiRequest(`/vehicles/${id}/car-details`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteVehicle: (id) => apiRequest(`/vehicles/${id}`, { method: 'DELETE' }),
+  deleteVehicleBulk: (ids) => apiRequest('/vehicles/bulk', { method: 'DELETE', body: JSON.stringify({ ids }) }),
 
   // Excel Import & History
   previewExcel: (file) => {
@@ -107,6 +120,7 @@ export const api = {
     formData.append('mapping', JSON.stringify(mapping));
     return apiRequest('/excel/import', { method: 'POST', body: formData });
   },
+  downloadExcelTemplate: () => apiRequest('/excel/template'),
 
   // Model Specification Master (MSM)
   getSpecFilters: (params = {}) => {

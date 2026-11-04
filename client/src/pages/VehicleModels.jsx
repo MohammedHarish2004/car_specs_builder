@@ -34,18 +34,57 @@ import { useAuth } from '../context/AuthContext';
 import SearchableSelect from '../components/SearchableSelect';
 import VehicleComparisonModal from '../components/VehicleComparisonModal';
 
-// Helper for pagination window
-function getPageNumbers(current, total) {
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, i) => i + 1);
+// Helper for pagination window with jumping 1 2 ... 5 ... 10 pattern
+function getPageItems(current, total) {
+  if (total <= 6) {
+    return Array.from({ length: total }, (_, i) => ({ type: 'page', value: i + 1 }));
   }
+
+  // When near the start (1, 2, 3, 4)
   if (current <= 4) {
-    return [1, 2, 3, 4, 5, '...', total];
+    const list = [];
+    for (let p = 1; p <= Math.min(4, total); p++) {
+      list.push({ type: 'page', value: p });
+    }
+    list.push({
+      type: 'jump-forward',
+      value: Math.min(total, current + 5),
+    });
+    list.push({ type: 'page', value: total });
+    return list;
   }
+
+  // When near the end (total - 3 to total)
   if (current >= total - 3) {
-    return [1, '...', total - 4, total - 3, total - 2, total - 1, total];
+    const list = [
+      { type: 'page', value: 1 },
+      { type: 'page', value: 2 },
+      {
+        type: 'jump-backward',
+        value: Math.max(1, current - 5),
+      }
+    ];
+    for (let p = total - 3; p <= total; p++) {
+      list.push({ type: 'page', value: p });
+    }
+    return list;
   }
-  return [1, '...', current - 1, current, current + 1, '...', total];
+
+  // In the middle: EXACTLY 1 2 ... current ... total (e.g. 1 2 ... 5 ... 10)
+  return [
+    { type: 'page', value: 1 },
+    { type: 'page', value: 2 },
+    {
+      type: 'jump-backward',
+      value: Math.max(1, current - 5),
+    },
+    { type: 'page', value: current },
+    {
+      type: 'jump-forward',
+      value: Math.min(total, current + 5),
+    },
+    { type: 'page', value: total },
+  ];
 }
 
 export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen = false }) {
@@ -283,22 +322,101 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   // Delete Confirmation State
   const [deletingId, setDeletingId] = useState(null);
 
+  // Multi-Select & Bulk Delete State
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  // Multi-select helpers for Bulk Delete
+  const isAllCurrentPageSelected = vehicles.length > 0 && vehicles.every((v) => selectedIds.has(v.id));
+  const isSomeCurrentPageSelected = vehicles.some((v) => selectedIds.has(v.id)) && !isAllCurrentPageSelected;
+
+  const toggleSelectAll = () => {
+    if (isAllCurrentPageSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        vehicles.forEach((v) => next.delete(v.id));
+        return next;
+      });
+    } else {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        vehicles.forEach((v) => next.add(v.id));
+        return next;
+      });
+    }
+  };
+
+  const toggleSelectItem = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    try {
+      setBulkDeleting(true);
+      const idsArray = Array.from(selectedIds);
+      const res = await api.deleteVehicleBulk(idsArray);
+      if (res.success) {
+        setSelectedIds(new Set());
+        setShowBulkDeleteModal(false);
+        fetchVehicles();
+        fetchFilters();
+        if (showToast) {
+          showToast({
+            type: 'success',
+            title: 'Bulk Delete Complete',
+            message: res.message || `Deleted ${idsArray.length} vehicle models.`
+          });
+        }
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({
+          type: 'error',
+          title: 'Bulk Delete Failed',
+          message: err.message
+        });
+      }
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   // Saving state tracker for inline row edits: { [vehicleId]: boolean }
   const [savingRows, setSavingRows] = useState({});
+
+  // Pagination State & Logic (Backend-powered)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25); // 10, 25, 50, 100, or 'all'
+  const [totalVehicles, setTotalVehicles] = useState(0);
+  const [backendTotalPages, setBackendTotalPages] = useState(1);
 
   const fetchVehicles = async () => {
     try {
       setLoading(true);
       const res = await api.getVehicles({
-        search,
-        modelYear: selectedYear,
-        baseModel: selectedBaseModel,
+        search: search.trim(),
+        modelYear: (isComparisonActive && activeModelYear) ? activeModelYear : selectedYear,
+        baseModel: (isComparisonActive && activeBaseModel) ? activeBaseModel : selectedBaseModel,
         katashiki: selectedKatashiki,
         sfx: selectedSfx,
         hasMaterialNo: !canEdit ? 'true' : (onlyMaterialNo ? 'true' : ''),
+        page: currentPage,
+        limit: pageSize,
       });
       if (res.success) {
-        setVehicles(res.data);
+        setVehicles(res.data || []);
+        if (typeof res.total === 'number') setTotalVehicles(res.total);
+        if (typeof res.totalPages === 'number') setBackendTotalPages(res.totalPages);
       }
     } catch (err) {
       if (showToast) showToast({ type: 'error', title: 'Error', message: err.message });
@@ -332,14 +450,32 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     };
     window.addEventListener('app:entity_change', handler);
     return () => window.removeEventListener('app:entity_change', handler);
-  }, []);
+  }, [currentPage, pageSize, search, selectedYear, selectedBaseModel, selectedKatashiki, selectedSfx, onlyMaterialNo, isComparisonActive, activeBaseModel, activeModelYear]);
 
+  // Reset to page 1 whenever filters, search, or comparison state changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, selectedYear, selectedBaseModel, selectedKatashiki, selectedSfx, onlyMaterialNo, isComparisonActive]);
+
+  // Debounced vehicle fetching when filters or pagination change
   useEffect(() => {
     const timer = setTimeout(() => {
       fetchVehicles();
     }, 200);
     return () => clearTimeout(timer);
-  }, [search, selectedYear, selectedBaseModel, selectedKatashiki, selectedSfx, onlyMaterialNo]);
+  }, [
+    search,
+    selectedYear,
+    selectedBaseModel,
+    selectedKatashiki,
+    selectedSfx,
+    onlyMaterialNo,
+    isComparisonActive,
+    activeBaseModel,
+    activeModelYear,
+    currentPage,
+    pageSize,
+  ]);
 
   // Master vehicles list used for populating cascading dropdowns
   const masterList = (filters.vehicleModels && filters.vehicleModels.length > 0)
@@ -673,41 +809,18 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     }
   };
 
-  // Filter vehicles: hide non-matching cars during comparison instead of greying them out!
-  const displayVehicles = React.useMemo(() => {
-    let list = (!canEdit || onlyMaterialNo)
-      ? vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
-      : vehicles;
-
-    // While comparing, instead of greying out cars from different base model or different model year, HIDE them!
-    if (isComparisonActive && activeBaseModel) {
-      list = list.filter((v) => {
-        const vBaseModel = v.katashiki && v.katashiki.includes('-')
-          ? v.katashiki.split('-')[0].trim()
-          : (v.katashiki || '').trim();
-        const vModelYear = v.model_year ? String(v.model_year).trim() : '';
-
-        const sameBase = vBaseModel === activeBaseModel;
-        const sameYear = !activeModelYear || vModelYear === activeModelYear;
-        return sameBase && sameYear;
-      });
-    }
-
-    return list;
-  }, [vehicles, onlyMaterialNo, isComparisonActive, activeBaseModel, activeModelYear]);
-
-  // Pagination State & Logic
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25); // 10, 25, 50, 100, or 'all'
-
-  const totalItems = displayVehicles.length;
+  // Backend-driven pagination calculation
+  const totalItems = totalVehicles;
   const effectivePageSize = pageSize === 'all' ? (totalItems || 1) : Number(pageSize);
-  const totalPages = pageSize === 'all' ? 1 : Math.max(1, Math.ceil(totalItems / effectivePageSize));
+  const totalPages = pageSize === 'all' ? 1 : (backendTotalPages || Math.max(1, Math.ceil(totalItems / effectivePageSize)));
+  const startIndex = pageSize === 'all' ? 0 : (currentPage - 1) * effectivePageSize;
+  const endIndex = pageSize === 'all' ? totalItems : Math.min(startIndex + vehicles.length, totalItems);
 
-  // Reset to page 1 whenever filters, search, or comparison state changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search, selectedYear, selectedBaseModel, selectedKatashiki, selectedSfx, onlyMaterialNo, isComparisonActive]);
+  // In backend pagination, vehicles returned by the backend is already the paginated set
+  const displayVehicles = (!canEdit || onlyMaterialNo)
+    ? vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
+    : vehicles;
+  const paginatedVehicles = displayVehicles;
 
   // Auto-clamp currentPage if it exceeds totalPages
   useEffect(() => {
@@ -715,12 +828,6 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       setCurrentPage(totalPages);
     }
   }, [totalPages, currentPage]);
-
-  const paginatedVehicles = React.useMemo(() => {
-    if (pageSize === 'all') return displayVehicles;
-    const start = (currentPage - 1) * effectivePageSize;
-    return displayVehicles.slice(start, start + effectivePageSize);
-  }, [displayVehicles, currentPage, effectivePageSize, pageSize]);
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200 pb-44">
@@ -819,8 +926,29 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 <span>Reset Filters</span>
               </button>
             )}
+            {/* Bulk Delete Selected Button (if canDelete & selectedIds.size > 0) */}
+            {canDelete && selectedIds.size > 0 && (
+              <div className="flex items-center gap-2 animate-in fade-in zoom-in-95">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkDeleteModal(true)}
+                  className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md shadow-rose-900/30 transition-all active:scale-95 cursor-pointer"
+                >
+                  <Trash2 size={13} />
+                  <span>Delete Selected ({selectedIds.size})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Deselect
+                </button>
+              </div>
+            )}
+
             <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400 font-medium">
-              Showing <strong className="text-emerald-400 font-bold">{displayVehicles.length}</strong> vehicles
+              Showing <strong className="text-emerald-400 font-bold">{totalItems}</strong> vehicles
             </div>
             <button
               type="button"
@@ -979,6 +1107,20 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-950/80 border-b border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
               <tr>
+                {canDelete && (
+                  <th className="py-3.5 px-3 w-10 text-center shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={isAllCurrentPageSelected}
+                      ref={(el) => {
+                        if (el) el.indeterminate = isSomeCurrentPageSelected;
+                      }}
+                      onChange={toggleSelectAll}
+                      title={isAllCurrentPageSelected ? "Deselect Page" : "Select All on Page"}
+                      className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-rose-600 focus:ring-rose-500 accent-rose-600 cursor-pointer"
+                    />
+                  </th>
+                )}
                 <th className="py-3.5 px-3 w-12 text-center">
                   <span className="text-emerald-400 font-bold" title="Select 2 to 4 cars to compare & batch edit">
                     Compare
@@ -1015,7 +1157,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <tbody className="divide-y divide-slate-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan="10" className="py-12 text-center text-slate-400">
+                  <td colSpan={canDelete ? 11 : 10} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <RefreshCw size={16} className="animate-spin text-emerald-400" />
                       Loading vehicle models...
@@ -1024,7 +1166,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 </tr>
               ) : displayVehicles.length === 0 ? (
                 <tr>
-                  <td colSpan="10" className="py-12 text-center text-slate-400 space-y-1">
+                  <td colSpan={canDelete ? 11 : 10} className="py-12 text-center text-slate-400 space-y-1">
                     <p className="font-semibold text-slate-300">
                       {isComparisonActive
                         ? `No other vehicles match Base Model "${activeBaseModel}" and Model Year "${activeModelYear}".`
@@ -1043,6 +1185,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 paginatedVehicles.map((v) => {
                   const isSaving = savingRows[v.id];
                   const isSelected = selectedVehicleIds.includes(v.id);
+                  const isBulkSelected = selectedIds.has(v.id);
                   const isLimitReached = selectedVehicleIds.length >= 4;
 
                   const isCheckboxDisabled = !isSelected && isLimitReached;
@@ -1056,9 +1199,26 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                     <tr
                       key={v.id}
                       className={`hover:bg-slate-800/30 transition-colors group ${
-                        isSelected ? 'bg-emerald-950/20' : ''
+                        isBulkSelected
+                          ? 'bg-rose-950/20 border-l-2 border-l-rose-500'
+                          : isSelected
+                          ? 'bg-emerald-950/20'
+                          : ''
                       }`}
                     >
+                      {/* Bulk Selection Checkbox */}
+                      {canDelete && (
+                        <td className="py-3 px-3 text-center shrink-0" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={isBulkSelected}
+                            onChange={() => toggleSelectItem(v.id)}
+                            className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-rose-600 focus:ring-rose-500 accent-rose-600 cursor-pointer"
+                            title={isBulkSelected ? "Deselect vehicle" : "Select vehicle for bulk delete"}
+                          />
+                        </td>
+                      )}
+
                       {/* Compare Selection Checkbox (Min 2, Max 4 - Strict Same Base Model & Same Model Year) */}
                       <td
                         className="py-3 px-3 text-center"
@@ -1275,13 +1435,11 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <span>
               Showing{' '}
               <strong className="text-white">
-                {totalItems === 0
-                  ? 0
-                  : (currentPage - 1) * (pageSize === 'all' ? totalItems : effectivePageSize) + 1}
+                {totalItems === 0 ? 0 : startIndex + 1}
               </strong>{' '}
               to{' '}
               <strong className="text-white">
-                {pageSize === 'all' ? totalItems : Math.min(currentPage * effectivePageSize, totalItems)}
+                {endIndex}
               </strong>{' '}
               of <strong className="text-emerald-400">{totalItems}</strong> vehicle models
             </span>
@@ -1338,29 +1496,50 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                   <ChevronLeft size={15} />
                 </button>
 
-                {/* Page numbers */}
+                {/* Page numbers & Jump buttons */}
                 <div className="flex items-center gap-1 px-1">
-                  {getPageNumbers(currentPage, totalPages).map((p, idx) => {
-                    if (p === '...') {
+                  {getPageItems(currentPage, totalPages).map((item, idx) => {
+                    if (item.type === 'jump-backward') {
                       return (
-                        <span key={`dots-${idx}`} className="px-1 text-slate-500 font-bold">
-                          ...
-                        </span>
+                        <button
+                          key={`jump-back-${idx}`}
+                          type="button"
+                          onClick={() => setCurrentPage(item.value)}
+                          title={`Jump 5 pages back to page ${item.value}`}
+                          className="group relative min-w-[28px] h-7 px-1 rounded-lg text-xs font-bold transition-all border border-slate-700/80 bg-slate-900 hover:bg-emerald-950/40 hover:border-emerald-500/60 text-slate-400 hover:text-emerald-300 flex items-center justify-center cursor-pointer"
+                        >
+                          <span className="group-hover:hidden tracking-widest text-[11px]">...</span>
+                          <span className="hidden group-hover:inline text-[11px] font-mono font-bold">«</span>
+                        </button>
                       );
                     }
-                    const isCur = p === currentPage;
+                    if (item.type === 'jump-forward') {
+                      return (
+                        <button
+                          key={`jump-fwd-${idx}`}
+                          type="button"
+                          onClick={() => setCurrentPage(item.value)}
+                          title={`Jump 5 pages forward to page ${item.value}`}
+                          className="group relative min-w-[28px] h-7 px-1 rounded-lg text-xs font-bold transition-all border border-slate-700/80 bg-slate-900 hover:bg-emerald-950/40 hover:border-emerald-500/60 text-slate-400 hover:text-emerald-300 flex items-center justify-center cursor-pointer"
+                        >
+                          <span className="group-hover:hidden tracking-widest text-[11px]">...</span>
+                          <span className="hidden group-hover:inline text-[11px] font-mono font-bold">»</span>
+                        </button>
+                      );
+                    }
+                    const isCur = item.value === currentPage;
                     return (
                       <button
-                        key={p}
+                        key={`page-${item.value}`}
                         type="button"
-                        onClick={() => setCurrentPage(p)}
+                        onClick={() => setCurrentPage(item.value)}
                         className={`min-w-[28px] h-7 px-1.5 rounded-lg text-xs font-bold transition-all border ${
                           isCur
                             ? 'bg-emerald-600 border-emerald-500 text-white shadow-md shadow-emerald-950/40'
                             : 'bg-slate-900 hover:bg-slate-800 border-slate-700/80 text-slate-300'
                         }`}
                       >
-                        {p}
+                        {item.value}
                       </button>
                     );
                   })}
@@ -1385,6 +1564,28 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 >
                   <ChevronsRight size={15} />
                 </button>
+
+                {/* Direct Page Jump Input */}
+                <div className="hidden sm:flex items-center gap-1.5 text-slate-400 pl-1.5 border-l border-slate-800">
+                  <span className="text-[11px]">Go to:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={totalPages}
+                    placeholder={currentPage}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const val = parseInt(e.target.value, 10);
+                        if (!isNaN(val) && val >= 1 && val <= totalPages) {
+                          setCurrentPage(val);
+                          e.target.value = '';
+                        }
+                      }
+                    }}
+                    className="w-12 bg-slate-900 border border-slate-700/80 rounded-lg px-1.5 py-1 text-xs text-center text-slate-200 focus:outline-none focus:border-emerald-500 font-semibold"
+                    title="Type a page number and press Enter to jump"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -1532,6 +1733,59 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 style={{ color: '#ffffff' }}
               >
                 Confirm Delete
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Bulk Delete Confirmation Modal */}
+      {showBulkDeleteModal && createPortal(
+        <div className="fixed inset-0 z-[10000] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto animate-in fade-in zoom-in-95">
+            <h3 className="text-base font-bold text-white flex items-center gap-2">
+              <Trash2 size={18} className="text-rose-400" />
+              Bulk Delete Vehicle Models
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Are you sure you want to permanently delete{' '}
+              <strong className="text-rose-400 font-bold">{selectedIds.size}</strong> selected vehicle model(s)?
+            </p>
+            <div className="p-3 rounded-xl bg-rose-950/30 border border-rose-800/50 text-[11px] text-rose-300 space-y-1">
+              <p className="font-semibold text-rose-200">⚠️ This action cannot be undone:</p>
+              <ul className="list-disc list-inside space-y-0.5 text-rose-300/90 pl-1">
+                <li>All vehicle specifications and technical data will be removed.</li>
+                <li>Associated color variants and unlinked image files on disk will be wiped.</li>
+              </ul>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={bulkDeleting}
+                onClick={() => setShowBulkDeleteModal(false)}
+                className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkDeleting}
+                onClick={handleBulkDelete}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 !text-white text-xs font-bold shadow-md shadow-rose-900/30 inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                style={{ color: '#ffffff' }}
+              >
+                {bulkDeleting ? (
+                  <>
+                    <RefreshCw size={13} className="animate-spin" />
+                    Deleting {selectedIds.size}...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={13} />
+                    Delete {selectedIds.size} Models
+                  </>
+                )}
               </button>
             </div>
           </div>

@@ -20,33 +20,46 @@ router.get('/filters', (req, res) => {
   }
 });
 
-// 2. Query dictionary items with search and filters (purely by option_code and option_value)
+// 2. Query dictionary items with search, filters, and backend pagination
 router.get('/', (req, res) => {
   try {
     const db = getDatabase();
-    const { search = '', optionType = '', limit = 500, offset = 0 } = req.query;
+    const { search = '', optionType = '', limit = 50, offset, page = 1 } = req.query;
 
-    let query = `SELECT * FROM specification_dictionary WHERE 1=1`;
+    let baseQuery = `FROM specification_dictionary WHERE 1=1`;
     const params = [];
 
     if (optionType && optionType !== 'All') {
-      query += ` AND option_type = ?`;
+      baseQuery += ` AND option_type = ?`;
       params.push(optionType);
     }
     if (search.trim()) {
       const s = `%${search.trim()}%`;
-      query += ` AND (option_code LIKE ? OR option_value LIKE ? OR customer_description LIKE ?)`;
+      baseQuery += ` AND (option_code LIKE ? OR option_value LIKE ? OR customer_description LIKE ?)`;
       params.push(s, s, s);
     }
 
-    // Count total matches
-    const countSql = query.replace('SELECT *', 'SELECT COUNT(*) as total');
+    // 1. Count total matches
+    const countSql = `SELECT COUNT(*) as total ${baseQuery}`;
     const { total } = db.prepare(countSql).get(...params);
 
-    query += ` ORDER BY option_code ASC, option_value ASC LIMIT ? OFFSET ?`;
-    params.push(Number(limit) || 500, Number(offset) || 0);
+    // 2. Pagination calculation
+    const isAll = limit === 'all' || limit === '-1';
+    const limitNum = isAll ? -1 : Math.max(1, parseInt(limit, 10) || 50);
+    const pageNum = isAll ? 1 : Math.max(1, parseInt(page, 10) || 1);
+    const totalPages = isAll ? 1 : Math.max(1, Math.ceil(total / limitNum));
+    const validPage = Math.min(pageNum, totalPages);
+    const offsetNum = offset !== undefined ? Math.max(0, parseInt(offset, 10) || 0) : (isAll ? 0 : (validPage - 1) * limitNum);
 
-    const items = db.prepare(query).all(...params);
+    // 3. Query paginated records
+    let query = `SELECT * ${baseQuery} ORDER BY option_code ASC, option_value ASC`;
+    const queryParams = [...params];
+    if (!isAll) {
+      query += ` LIMIT ? OFFSET ?`;
+      queryParams.push(limitNum, offsetNum);
+    }
+
+    const items = db.prepare(query).all(...queryParams);
 
     // Summary statistics
     const stats = db.prepare(`
@@ -64,6 +77,9 @@ router.get('/', (req, res) => {
     res.json({
       success: true,
       total,
+      page: isAll ? 1 : validPage,
+      limit: isAll ? 'all' : limitNum,
+      totalPages,
       stats,
       items
     });

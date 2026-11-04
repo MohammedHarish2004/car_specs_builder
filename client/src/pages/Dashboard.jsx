@@ -232,7 +232,7 @@ export default function Dashboard({ stats, recentImports, recentPdfs, onNavigate
 
             <div className="mt-4 space-y-3">
               <p className="text-xs text-slate-300 leading-relaxed">
-                Generate high-resolution customer specification sheets on-demand matching Moto Spec dealer standards. Documents are created on-the-fly whenever needed.
+                Generate high-resolution customer specification sheets on-demand matching Moto Spec standards. Documents are created super quick.
               </p>
               <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-300">
                 <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-1">

@@ -799,7 +799,7 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wide flex items-center gap-2">
                       <span>Uploaded Image Gallery ({activeColor.images?.length || 0})</span>
-                      <span className="text-[11px] text-amber-400/90 font-normal normal-case">
+                      <span className="text-[11px] text-blue-400/90 font-normal normal-case">
                         • Drag & drop cards to reorder
                       </span>
                     </h4>
@@ -867,7 +867,7 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
                           }`}
                         >
                           {/* Header: Drag Grip, Priority Badge & Delete */}
-                          <div className="p-2.5 flex items-center justify-between border-b border-slate-800/80 bg-slate-950/60">
+                          <div className="p-2.5 flex items-center justify-between border-b border-slate-800/80 dark:bg-slate-950/60">
                             <div className="flex items-center gap-1.5">
                               {canEdit && (
                                 <span

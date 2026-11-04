@@ -59,3 +59,5 @@ Thumbs.db
 
 # Puppeteer / Browser cache
 .cache/
+
+dist_electron

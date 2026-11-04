@@ -10,13 +10,70 @@ const router = Router();
 // Protect all vehicle endpoints with authentication
 router.use(authenticateToken);
 
-// GET all vehicle models with specs and color count
+// GET all vehicle models with specs and color count with backend pagination
 router.get('/', (req, res) => {
   try {
     const db = getDatabase();
-    const { search, modelYear, sfx, baseModel, katashiki, hasMaterialNo } = req.query;
+    const { search, modelYear, sfx, baseModel, katashiki, hasMaterialNo, page = 1, limit = 25, offset } = req.query;
 
-    let query = `
+    let baseQuery = `
+      FROM vehicle_models v
+      WHERE 1=1
+    `;
+    const params = [];
+
+    const isSales = req.user && req.user.role === 'sales';
+
+    if (isSales || hasMaterialNo === 'true' || hasMaterialNo === '1') {
+      baseQuery += ` AND v.material_no IS NOT NULL AND TRIM(v.material_no) != ''`;
+    }
+
+    if (search && search.trim()) {
+      baseQuery += ` AND (
+        v.katashiki LIKE ? OR 
+        v.sfx LIKE ? OR 
+        v.material_no LIKE ? OR 
+        v.car_name LIKE ? OR 
+        v.car_description LIKE ?
+      )`;
+      const s = `%${search.trim()}%`;
+      params.push(s, s, s, s, s);
+    }
+
+    if (modelYear) {
+      baseQuery += ` AND v.model_year = ?`;
+      params.push(modelYear);
+    }
+
+    if (baseModel) {
+      baseQuery += ` AND (v.katashiki LIKE ? OR v.katashiki = ?)`;
+      params.push(`${baseModel}-%`, baseModel);
+    }
+
+    if (katashiki) {
+      baseQuery += ` AND v.katashiki = ?`;
+      params.push(katashiki);
+    }
+
+    if (sfx) {
+      baseQuery += ` AND v.sfx = ?`;
+      params.push(sfx);
+    }
+
+    // 1. Count total matching rows
+    const countSql = `SELECT COUNT(*) as total ${baseQuery}`;
+    const { total } = db.prepare(countSql).get(...params);
+
+    // 2. Pagination calculation
+    const isAll = limit === 'all' || limit === '-1';
+    const limitNum = isAll ? -1 : Math.max(1, parseInt(limit, 10) || 25);
+    const pageNum = isAll ? 1 : Math.max(1, parseInt(page, 10) || 1);
+    const totalPages = isAll ? 1 : Math.max(1, Math.ceil(total / limitNum));
+    const validPage = Math.min(pageNum, totalPages);
+    const offsetNum = offset !== undefined ? Math.max(0, parseInt(offset, 10) || 0) : (isAll ? 0 : (validPage - 1) * limitNum);
+
+    // 3. Query paginated records
+    let selectQuery = `
       SELECT 
         v.id,
         v.model_year,
@@ -30,52 +87,17 @@ router.get('/', (req, res) => {
         (SELECT COUNT(*) FROM technical_data t WHERE t.vehicle_model_id = v.id) as technical_count,
         (SELECT COUNT(*) FROM model_specifications s WHERE s.vehicle_model_id = v.id) as specs_count,
         (SELECT COUNT(*) FROM vehicle_colors c WHERE c.vehicle_model_id = v.id) as colors_count
-      FROM vehicle_models v
-      WHERE 1=1
+      ${baseQuery}
+      ORDER BY v.katashiki ASC, v.sfx ASC, v.model_year DESC
     `;
-    const params = [];
 
-    const isSales = req.user && req.user.role === 'sales';
-
-    if (isSales || hasMaterialNo === 'true' || hasMaterialNo === '1') {
-      query += ` AND v.material_no IS NOT NULL AND TRIM(v.material_no) != ''`;
+    const queryParams = [...params];
+    if (!isAll) {
+      selectQuery += ` LIMIT ? OFFSET ?`;
+      queryParams.push(limitNum, offsetNum);
     }
 
-    if (search) {
-      query += ` AND (
-        v.katashiki LIKE ? OR 
-        v.sfx LIKE ? OR 
-        v.material_no LIKE ? OR 
-        v.car_name LIKE ? OR 
-        v.car_description LIKE ?
-      )`;
-      const s = `%${search}%`;
-      params.push(s, s, s, s, s);
-    }
-
-    if (modelYear) {
-      query += ` AND v.model_year = ?`;
-      params.push(modelYear);
-    }
-
-    if (baseModel) {
-      query += ` AND (v.katashiki LIKE ? OR v.katashiki = ?)`;
-      params.push(`${baseModel}-%`, baseModel);
-    }
-
-    if (katashiki) {
-      query += ` AND v.katashiki = ?`;
-      params.push(katashiki);
-    }
-
-    if (sfx) {
-      query += ` AND v.sfx = ?`;
-      params.push(sfx);
-    }
-
-    query += ` ORDER BY v.katashiki ASC, v.sfx ASC, v.model_year DESC`;
-
-    const vehicles = db.prepare(query).all(...params);
+    const vehicles = db.prepare(selectQuery).all(...queryParams);
 
     // Calculate completion status
     const result = vehicles.map(v => {
@@ -88,7 +110,14 @@ router.get('/', (req, res) => {
       };
     });
 
-    res.json({ success: true, data: result });
+    res.json({
+      success: true,
+      data: result,
+      total,
+      page: isAll ? 1 : validPage,
+      limit: isAll ? 'all' : limitNum,
+      totalPages
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -251,6 +280,119 @@ router.patch('/:id/car-details', requireWrite, (req, res) => {
     }
 
     res.json({ success: true, message: 'Car details saved successfully', vehicle: updated });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// DELETE multiple vehicle models in bulk (along with specs, technical data, and color image files)
+router.delete('/bulk', requireDelete, (req, res) => {
+  try {
+    const db = getDatabase();
+    const { ids } = req.body;
+
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ success: false, error: 'Array of vehicle IDs is required for bulk deletion.' });
+    }
+
+    const placeholders = ids.map(() => '?').join(',');
+
+    // 1. Gather all color image files belonging to these vehicles
+    const filesToDelete = new Set();
+
+    try {
+      const images = db.prepare(`
+        SELECT i.file_name, i.image_path
+        FROM vehicle_color_images i
+        JOIN vehicle_colors c ON c.id = i.vehicle_color_id
+        WHERE c.vehicle_model_id IN (${placeholders})
+      `).all(...ids);
+
+      for (const img of images) {
+        if (img.file_name) {
+          filesToDelete.add(path.join(config.COLOR_IMAGES_DIR, img.file_name));
+        }
+        if (img.image_path) {
+          const cleanRel = img.image_path.replace(/^\/+/, '');
+          filesToDelete.add(path.join(config.ROOT_DIR, cleanRel));
+          filesToDelete.add(path.join(config.COLOR_IMAGES_DIR, path.basename(img.image_path)));
+        }
+      }
+    } catch (err) {
+      console.warn('Notice reading vehicle_color_images for bulk deletion:', err.message);
+    }
+
+    try {
+      const legacyVariants = db.prepare(`
+        SELECT image_path FROM vehicle_color_variants WHERE vehicle_model_id IN (${placeholders})
+      `).all(...ids);
+
+      for (const v of legacyVariants) {
+        if (v.image_path) {
+          const cleanRel = v.image_path.replace(/^\/+/, '');
+          filesToDelete.add(path.join(config.ROOT_DIR, cleanRel));
+          filesToDelete.add(path.join(config.COLOR_IMAGES_DIR, path.basename(v.image_path)));
+        }
+      }
+    } catch (err) {
+      // Table may not exist; ignore
+    }
+
+    // 2. Unlink every physical image file from disk
+    let deletedFilesCount = 0;
+    for (const filePath of filesToDelete) {
+      try {
+        if (fs.existsSync(filePath)) {
+          const stat = fs.statSync(filePath);
+          if (stat.isFile()) {
+            fs.unlinkSync(filePath);
+            deletedFilesCount++;
+          }
+        }
+      } catch (err) {
+        console.warn(`Failed to delete vehicle image file ${filePath}:`, err.message);
+      }
+    }
+
+    // 3. Clean up database records in a single transaction
+    const deleteTx = db.transaction(() => {
+      try {
+        db.prepare(`
+          DELETE FROM vehicle_color_images 
+          WHERE vehicle_color_id IN (SELECT id FROM vehicle_colors WHERE vehicle_model_id IN (${placeholders}))
+        `).run(...ids);
+      } catch (e) {}
+
+      try {
+        db.prepare(`DELETE FROM vehicle_colors WHERE vehicle_model_id IN (${placeholders})`).run(...ids);
+      } catch (e) {}
+
+      try {
+        db.prepare(`DELETE FROM vehicle_color_variants WHERE vehicle_model_id IN (${placeholders})`).run(...ids);
+      } catch (e) {}
+
+      try {
+        db.prepare(`DELETE FROM model_specifications WHERE vehicle_model_id IN (${placeholders})`).run(...ids);
+      } catch (e) {}
+
+      try {
+        db.prepare(`DELETE FROM technical_data WHERE vehicle_model_id IN (${placeholders})`).run(...ids);
+      } catch (e) {}
+
+      db.prepare(`DELETE FROM vehicle_models WHERE id IN (${placeholders})`).run(...ids);
+    });
+
+    deleteTx();
+
+    if (req.emitChange) {
+      req.emitChange('vehicles', 'delete', { ids });
+    }
+
+    res.json({
+      success: true,
+      message: `Successfully deleted ${ids.length} vehicle model(s) and ${deletedFilesCount} associated image file(s).`,
+      deletedCount: ids.length
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
