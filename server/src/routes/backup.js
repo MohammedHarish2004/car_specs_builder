@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
-import archiver from 'archiver';
+import * as archiverModule from 'archiver';
 import { getDatabase } from '../db/database.js';
 import { config } from '../config.js';
 import { authenticateToken, requireWrite } from '../middleware/auth.js';
@@ -201,7 +201,14 @@ router.get('/download', (req, res) => {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
 
-    const archive = archiver('zip', {
+    const createZip = (opts) => {
+      if (archiverModule.ZipArchive) return new archiverModule.ZipArchive(opts);
+      if (typeof archiverModule.default === 'function') return archiverModule.default('zip', opts);
+      if (typeof archiverModule === 'function') return archiverModule('zip', opts);
+      throw new Error('No compatible archiver zip constructor found');
+    };
+
+    const archive = createZip({
       zlib: { level: 9 },
     });
 
