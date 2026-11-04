@@ -328,7 +328,7 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
         ) : (
           /* ACTIVE FILE MANAGEMENT BAR when file is loaded */
           <div className="mt-6 space-y-4">
-            <div className="p-5 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="p-5 rounded-2xl dark:bg-slate-950/70 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex items-start gap-4">
                 <div className="p-3 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
                   <FileCheck size={28} />

@@ -719,7 +719,7 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
 
                 {/* Staged Images Ready for Upload */}
                 {directUploadPreviews.length > 0 && (
-                  <div className="p-4 rounded-xl bg-slate-950/80 border border-amber-500/30 space-y-3 animate-in fade-in">
+                  <div className="p-4 rounded-xl dark:bg-slate-950/80 border border-amber-500/30 space-y-3 animate-in fade-in">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <CheckCircle2 size={16} className="text-amber-400" />
