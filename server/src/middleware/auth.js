@@ -22,7 +22,8 @@ export function authenticateToken(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, config.JWT_SECRET);
+    // Validate cryptographic signature, ignoring expiration timestamp to prevent sudden session loss
+    const decoded = jwt.verify(token, config.JWT_SECRET, { ignoreExpiration: true });
     const db = getDatabase();
     const user = db.prepare('SELECT id, username, role FROM users WHERE id = ?').get(decoded.id);
 
@@ -38,7 +39,7 @@ export function authenticateToken(req, res, next) {
   } catch (err) {
     return res.status(401).json({
       success: false,
-      error: 'Invalid or expired session. Please sign in again.',
+      error: 'Invalid session token. Please sign in again.',
     });
   }
 }

@@ -25,6 +25,7 @@ import SearchableSelect from '../components/SearchableSelect';
 export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, isFullScreen = false }) {
   const { canEdit, isSales } = useAuth();
   const [vehicles, setVehicles] = useState([]);
+  const [onlyMaterialNo, setOnlyMaterialNo] = useState(true); // Default active: show only rows with Material Code same like vehicle model
   const [currentVehicleId, setCurrentVehicleId] = useState(selectedVehicle ? selectedVehicle.id : null);
   const [vehicleDetails, setVehicleDetails] = useState(null);
   const [loadingVehicles, setLoadingVehicles] = useState(true);
@@ -65,14 +66,15 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
       setLoadingVehicles(true);
       const res = await api.getPdfVehicles();
       if (res.success && res.vehicles) {
-        const eligibleVehicles = isSales
+        setVehicles(res.vehicles);
+        const scoped = (!canEdit || onlyMaterialNo)
           ? res.vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
           : res.vehicles;
-        setVehicles(eligibleVehicles);
-        if (!currentVehicleId && eligibleVehicles.length > 0) {
-          const initial = (selectedVehicle && (!isSales || (selectedVehicle.material_no && String(selectedVehicle.material_no).trim() !== '')))
-            ? eligibleVehicles.find((v) => v.id === selectedVehicle.id) || eligibleVehicles[0]
-            : eligibleVehicles[0];
+
+        if (!currentVehicleId && scoped.length > 0) {
+          const initial = (selectedVehicle && (!onlyMaterialNo || (selectedVehicle.material_no && String(selectedVehicle.material_no).trim() !== '')))
+            ? scoped.find((v) => v.id === selectedVehicle.id) || scoped[0]
+            : scoped[0];
           setCurrentVehicleId(initial.id);
         }
       }
@@ -125,14 +127,35 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
     fetchVehicles();
   }, []);
 
+  // Filter vehicles according to Material Code toggle (or fixed for sales)
+  const displayVehicles = (!canEdit || onlyMaterialNo)
+    ? vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
+    : vehicles;
+
+  // Auto-switch selected vehicle if current selection is not in the filtered display list
+  useEffect(() => {
+    if (displayVehicles.length > 0) {
+      const isCurrentInList = displayVehicles.some((v) => v.id === Number(currentVehicleId));
+      if (!isCurrentInList) {
+        setCurrentVehicleId(displayVehicles[0].id);
+      }
+    } else {
+      setCurrentVehicleId(null);
+    }
+  }, [onlyMaterialNo, vehicles]);
+
   useEffect(() => {
     if (selectedVehicle?.id) {
-      if (isSales && (!selectedVehicle.material_no || String(selectedVehicle.material_no).trim() === '')) {
-        return;
+      if ((!canEdit || onlyMaterialNo) && (!selectedVehicle.material_no || String(selectedVehicle.material_no).trim() === '')) {
+        if (canEdit) {
+          setOnlyMaterialNo(false);
+        } else {
+          return;
+        }
       }
       setCurrentVehicleId(selectedVehicle.id);
     }
-  }, [selectedVehicle, isSales]);
+  }, [selectedVehicle, canEdit]);
 
   useEffect(() => {
     if (currentVehicleId) {
@@ -377,11 +400,52 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+            {/* Material Code filter toggle: fixed active for sales, toggleable for admin/marketing */}
+            {!canEdit ? (
+              <div
+                className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 shadow-sm"
+                title="Sales View: Showing only vehicle models with an assigned Material Code."
+              >
+                <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>
+                  Material Code: <strong className="text-white">Assigned Only</strong>
+                </span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setOnlyMaterialNo((prev) => !prev)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all border shadow-sm active:scale-95 ${
+                  onlyMaterialNo
+                    ? 'bg-emerald-600 hover:bg-emerald-500 !text-white border-emerald-500 shadow-emerald-900/30'
+                    : 'bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                }`}
+                style={onlyMaterialNo ? { color: '#ffffff' } : {}}
+                title={
+                  onlyMaterialNo
+                    ? 'Filter is ACTIVE: Showing ONLY vehicles with Material Code entered. Click to show all.'
+                    : 'Showing ALL vehicles. Click to show only vehicles with Material Code.'
+                }
+              >
+                <div
+                  className={`w-2 h-2 rounded-full ${
+                    onlyMaterialNo ? 'bg-white animate-pulse' : 'bg-slate-400 dark:bg-slate-600'
+                  }`}
+                  style={onlyMaterialNo ? { backgroundColor: '#ffffff' } : {}}
+                />
+                <span style={onlyMaterialNo ? { color: '#ffffff' } : {}}>
+                  Material Code:{' '}
+                  <strong style={onlyMaterialNo ? { color: '#ffffff' } : {}}>
+                    {onlyMaterialNo ? 'Entered Only' : 'All Cars'}
+                  </strong>
+                </span>
+              </button>
+            )}
+
             <button
               onClick={() => {
                 fetchVehicles();
-                fetchHistory();
                 if (currentVehicleId) fetchVehicleOptions(currentVehicleId);
               }}
               className="p-2.5 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors"
@@ -394,13 +458,16 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
 
         {/* 1. Vehicle Model Selection Dropdown */}
         <div className="mt-5">
-          <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
-            Select Vehicle Model (Car Model &bull; Name) *
-          </label>
+          <div className="flex items-center justify-between mb-2">
+            <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider">
+              Select Vehicle Model (Car Model &bull; Name) *
+            </label>
+            <span className="text-[11px] font-semibold text-slate-400">
+              {displayVehicles.length} {displayVehicles.length === 1 ? 'vehicle' : 'vehicles'} available
+            </span>
+          </div>
           <SearchableSelect
-            options={vehicles
-              .filter((v) => !isSales || (v.material_no && String(v.material_no).trim() !== ''))
-              .map((v) => {
+            options={displayVehicles.map((v) => {
               const sfxPart = v.sfx ? ` [${v.sfx}]` : '';
               const carNamePart = v.car_name ? ` — ${v.car_name}` : '';
               const matPart = v.material_no && String(v.material_no).trim() !== '' ? ` | MAT: ${v.material_no.trim()}` : '';
@@ -414,10 +481,33 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
             })}
             value={currentVehicleId || ''}
             onChange={(val) => setCurrentVehicleId(Number(val))}
-            isDisabled={loadingVehicles || vehicles.length === 0}
-            placeholder="-- Select Vehicle Model --"
+            isDisabled={loadingVehicles || displayVehicles.length === 0}
+            placeholder={
+              loadingVehicles
+                ? 'Loading vehicles...'
+                : displayVehicles.length === 0
+                ? 'No vehicle models found with Material Code'
+                : '-- Select Vehicle Model --'
+            }
             isMono={true}
           />
+          {displayVehicles.length === 0 && !loadingVehicles && (
+            <div className="mt-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <AlertCircle size={15} className="shrink-0 text-amber-400" />
+                <span>No vehicle records found with a Material Code entered.</span>
+              </div>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => setOnlyMaterialNo(false)}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 rounded-lg border border-amber-500/40 transition-colors"
+                >
+                  Show All Cars
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

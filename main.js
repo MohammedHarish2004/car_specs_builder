@@ -165,14 +165,14 @@ function createWindow() {
   const loadTargetUrl = () => {
     if (isDev) {
       // In dev, probe Vite dev server on 3000
-      const testReq = http.get('http://localhost:3000', (res) => {
-        mainWindow.loadURL('http://localhost:3000');
+      const testReq = http.get('http://127.0.0.1:3000', (res) => {
+        mainWindow.loadURL('http://127.0.0.1:3000');
       });
       testReq.on('error', () => {
-        mainWindow.loadURL('http://localhost:4000');
+        mainWindow.loadURL('http://127.0.0.1:4000');
       });
     } else {
-      mainWindow.loadURL('http://localhost:4000');
+      mainWindow.loadURL('http://127.0.0.1:4000');
     }
   };
 
@@ -215,23 +215,25 @@ function createWindow() {
   });
 }
 
-function waitForServer(callback, maxAttempts = 50) {
+function waitForServer(callback, maxAttempts = 60) {
   let attempts = 0;
   const poll = () => {
     attempts++;
-    const req = http.get('http://localhost:4000/api/health', (res) => {
+    const req = http.get('http://127.0.0.1:4000/api/health', (res) => {
       if (res.statusCode === 200) {
         callback();
       } else if (attempts < maxAttempts) {
-        setTimeout(poll, 250);
+        setTimeout(poll, 200);
       } else {
+        console.warn('[Electron] Server wait reached timeout, continuing window launch...');
         callback();
       }
     });
     req.on('error', () => {
       if (attempts < maxAttempts) {
-        setTimeout(poll, 250);
+        setTimeout(poll, 200);
       } else {
+        console.warn('[Electron] Server wait reached timeout, continuing window launch...');
         callback();
       }
     });
@@ -255,7 +257,7 @@ function getNodePath() {
 
 function isServerRunning(port = 4000) {
   return new Promise((resolve) => {
-    const req = http.get(`http://localhost:${port}/api/health`, (res) => {
+    const req = http.get(`http://127.0.0.1:${port}/api/health`, (res) => {
       resolve(res.statusCode === 200);
     });
     req.on('error', () => resolve(false));
@@ -273,7 +275,7 @@ async function startServer() {
   // 1. If server is already running on port 4000, reuse it
   const alreadyUp = await isServerRunning(4000);
   if (alreadyUp) {
-    console.log('Internal server is already running on http://localhost:4000. Reusing active instance.');
+    console.log('Internal server is already running on http://127.0.0.1:4000. Reusing active instance.');
     return;
   }
 
@@ -286,6 +288,24 @@ async function startServer() {
 
   console.log(`Spawning server process: ${nodeExe} "${serverScript}"`);
 
+  const possibleBrowserCandidates = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.CHROME_BIN,
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(process.env['LOCALAPPDATA'] || '', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    path.join(process.env['LOCALAPPDATA'] || '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  ];
+  let detectedBrowser = null;
+  for (const b of possibleBrowserCandidates) {
+    if (b && fs.existsSync(b)) {
+      detectedBrowser = b;
+      break;
+    }
+  }
+
   const serverEnv = {
     ...process.env,
     BASE_STORAGE_PATH: storagePath,
@@ -294,6 +314,7 @@ async function startServer() {
     STORAGE_CONFIG_PATH: configPath,
     PORT: '4000',
     ELECTRON_APP: '1',
+    ...(detectedBrowser ? { PUPPETEER_EXECUTABLE_PATH: detectedBrowser } : {}),
   };
 
   try {

@@ -17,28 +17,46 @@ export function AuthProvider({ children }) {
     return localStorage.getItem('motospec_token') || localStorage.getItem('motospec_one_token') || null;
   });
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
-  // Validate active session on initial load
+  const logout = useCallback(() => {
+    setUser(null);
+    setToken(null);
+    localStorage.removeItem('motospec_token');
+    localStorage.removeItem('motospec_user');
+    localStorage.removeItem('motospec_one_token');
+    localStorage.removeItem('motospec_one_user');
+  }, []);
+
+  const login = async (username, password) => {
+    const res = await api.login({ username, password });
+    if (res.success && res.token && res.user) {
+      setToken(res.token);
+      setUser(res.user);
+      localStorage.setItem('motospec_token', res.token);
+      localStorage.setItem('motospec_user', JSON.stringify(res.user));
+      return res.user;
+    }
+    throw new Error(res.error || 'Authentication failed');
+  };
+
+  // Validate active session in background without interrupting current navigation on refresh
   useEffect(() => {
+    let isMounted = true;
+
     async function verifySession() {
-      if (!token) {
-        setLoading(false);
-        return;
-      }
+      const currentToken = localStorage.getItem('motospec_token') || localStorage.getItem('motospec_one_token');
+      if (!currentToken) return;
+
       try {
         const res = await api.getMe();
-        if (res.success && res.user) {
+        if (isMounted && res.success && res.user) {
           setUser(res.user);
           localStorage.setItem('motospec_user', JSON.stringify(res.user));
-        } else {
-          logout();
         }
       } catch (err) {
-        console.warn('Session verification failed:', err.message);
-        logout();
-      } finally {
-        setLoading(false);
+        // Do NOT log out if there is a network glitch, slow load, or transient connection error
+        console.warn('[Auth] Background session verification warning:', err.message);
       }
     }
 
@@ -54,11 +72,14 @@ export function AuthProvider({ children }) {
     const handleEntityChange = (e) => {
       if (e.detail?.entity === 'users' && e.detail?.action === 'update') {
         const updated = e.detail?.data;
-        if (updated && user && updated.id === user.id) {
+        if (updated) {
           setUser((prev) => {
-            const next = { ...prev, ...updated };
-            localStorage.setItem('motospec_user', JSON.stringify(next));
-            return next;
+            if (prev && updated.id === prev.id) {
+              const next = { ...prev, ...updated };
+              localStorage.setItem('motospec_user', JSON.stringify(next));
+              return next;
+            }
+            return prev;
           });
         }
       }
@@ -66,31 +87,11 @@ export function AuthProvider({ children }) {
     window.addEventListener('app:entity_change', handleEntityChange);
 
     return () => {
+      isMounted = false;
       window.removeEventListener('auth:unauthorized', handleUnauthorized);
       window.removeEventListener('app:entity_change', handleEntityChange);
     };
-  }, [token, user]);
-
-  const login = async (username, password) => {
-    const res = await api.login({ username, password });
-    if (res.success && res.token && res.user) {
-      setToken(res.token);
-      setUser(res.user);
-      localStorage.setItem('motospec_token', res.token);
-      localStorage.setItem('motospec_user', JSON.stringify(res.user));
-      return res.user;
-    }
-    throw new Error(res.error || 'Authentication failed');
-  };
-
-  const logout = useCallback(() => {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('motospec_token');
-    localStorage.removeItem('motospec_user');
-    localStorage.removeItem('motospec_one_token');
-    localStorage.removeItem('motospec_one_user');
-  }, []);
+  }, [logout]);
 
   const changePassword = async (oldPassword, newPassword) => {
     const res = await api.changePassword({ oldPassword, newPassword });
