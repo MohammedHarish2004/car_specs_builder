@@ -25,7 +25,9 @@ import SearchableSelect from '../components/SearchableSelect';
 export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, isFullScreen = false }) {
   const { canEdit, isSales } = useAuth();
   const [vehicles, setVehicles] = useState([]);
-  const [onlyMaterialNo, setOnlyMaterialNo] = useState(true); // Default active: show only rows with Material Code same like vehicle model
+  // Material Code filter toggle: default OFF (false) for admin/marketing so all vehicles are shown.
+  // Not stored in localStorage so a page refresh always returns to this default.
+  const [onlyMaterialNo, setOnlyMaterialNo] = useState(false);
   const [currentVehicleId, setCurrentVehicleId] = useState(selectedVehicle ? selectedVehicle.id : null);
   const [vehicleDetails, setVehicleDetails] = useState(null);
   const [loadingVehicles, setLoadingVehicles] = useState(true);
@@ -71,11 +73,11 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
           ? res.vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
           : res.vehicles;
 
-        if (!currentVehicleId && scoped.length > 0) {
-          const initial = (selectedVehicle && (!onlyMaterialNo || (selectedVehicle.material_no && String(selectedVehicle.material_no).trim() !== '')))
-            ? scoped.find((v) => v.id === selectedVehicle.id) || scoped[0]
-            : scoped[0];
-          setCurrentVehicleId(initial.id);
+        const targetId = selectedVehicle?.id || currentVehicleId;
+        if (targetId && scoped.some((v) => v.id === Number(targetId))) {
+          setCurrentVehicleId(Number(targetId));
+        } else if (scoped.length > 0) {
+          setCurrentVehicleId(scoped[0].id);
         }
       }
     } catch (err) {
@@ -137,21 +139,18 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
     if (displayVehicles.length > 0) {
       const isCurrentInList = displayVehicles.some((v) => v.id === Number(currentVehicleId));
       if (!isCurrentInList) {
-        setCurrentVehicleId(displayVehicles[0].id);
+        const matchSelected = selectedVehicle?.id && displayVehicles.find((v) => v.id === Number(selectedVehicle.id));
+        setCurrentVehicleId(matchSelected ? matchSelected.id : displayVehicles[0].id);
       }
     } else {
       setCurrentVehicleId(null);
     }
-  }, [onlyMaterialNo, vehicles]);
+  }, [onlyMaterialNo, vehicles, selectedVehicle]);
 
   useEffect(() => {
     if (selectedVehicle?.id) {
-      if ((!canEdit || onlyMaterialNo) && (!selectedVehicle.material_no || String(selectedVehicle.material_no).trim() === '')) {
-        if (canEdit) {
-          setOnlyMaterialNo(false);
-        } else {
-          return;
-        }
+      if (canEdit && (!selectedVehicle.material_no || String(selectedVehicle.material_no).trim() === '')) {
+        setOnlyMaterialNo(false);
       }
       setCurrentVehicleId(selectedVehicle.id);
     }
@@ -486,7 +485,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
               loadingVehicles
                 ? 'Loading vehicles...'
                 : displayVehicles.length === 0
-                ? 'No vehicle models found with Material Code'
+                ? (onlyMaterialNo ? 'No vehicle models found with Material Code' : 'No vehicle models found')
                 : '-- Select Vehicle Model --'
             }
             isMono={true}
@@ -495,9 +494,13 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
             <div className="mt-2.5 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-300 text-xs flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <AlertCircle size={15} className="shrink-0 text-amber-400" />
-                <span>No vehicle records found with a Material Code entered.</span>
+                <span>
+                  {onlyMaterialNo
+                    ? 'No vehicle records found with a Material Code entered.'
+                    : 'No vehicle records found.'}
+                </span>
               </div>
-              {canEdit && (
+              {canEdit && onlyMaterialNo && (
                 <button
                   type="button"
                   onClick={() => setOnlyMaterialNo(false)}

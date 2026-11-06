@@ -414,7 +414,21 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         limit: pageSize,
       });
       if (res.success) {
-        setVehicles(res.data || []);
+        setVehicles((prev) => {
+          const dirtyRows = prev.filter((p) => p.isDirty);
+          if (dirtyRows.length === 0) return res.data || [];
+          const list = [...(res.data || [])];
+          for (const item of dirtyRows) {
+            const idx = list.findIndex((v) => v.id === item.id);
+            if (idx >= 0) {
+              list[idx] = { ...list[idx], ...item };
+            } else {
+              // Preserve rows that are currently being edited so they don't vanish while typing
+              list.push(item);
+            }
+          }
+          return list;
+        });
         if (typeof res.total === 'number') setTotalVehicles(res.total);
         if (typeof res.totalPages === 'number') setBackendTotalPages(res.totalPages);
       }
@@ -716,6 +730,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
   // Save Car Name, Description & Material No. for a specific row
   const handleSaveCarDetails = async (v) => {
+    if (!v || savingRows[v.id]) return;
     try {
       setSavingRows((prev) => ({ ...prev, [v.id]: true }));
       const res = await api.updateCarDetails(v.id, {
@@ -725,17 +740,27 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         sfx: v.sfx || '',
       });
       if (res.success) {
-        setVehicles((prev) =>
-          prev.map((item) =>
-            item.id === v.id ? { ...item, isDirty: false, justSaved: true } : item
-          )
-        );
-        fetchFilters(); // Refresh filters so SFX - Material No. updates in cascading select
-        setTimeout(() => {
+        const isMaterialRemoved = (!v.material_no || String(v.material_no).trim() === '') && (!canEdit || onlyMaterialNo);
+
+        if (isMaterialRemoved) {
+          // If Material Code was cleared while "Entered Only" filter is active,
+          // hide that car immediately after saving and refresh backend counts
+          setVehicles((prev) => prev.filter((item) => item.id !== v.id));
+          fetchVehicles();
+        } else {
           setVehicles((prev) =>
-            prev.map((item) => (item.id === v.id ? { ...item, justSaved: false } : item))
+            prev.map((item) =>
+              item.id === v.id ? { ...item, isDirty: false, justSaved: true } : item
+            )
           );
-        }, 2500);
+          setTimeout(() => {
+            setVehicles((prev) =>
+              prev.map((item) => (item.id === v.id ? { ...item, justSaved: false } : item))
+            );
+          }, 2500);
+        }
+
+        fetchFilters(); // Refresh filters so SFX - Material No. updates in cascading select
 
         if (showToast) {
           showToast({
@@ -816,9 +841,11 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const startIndex = pageSize === 'all' ? 0 : (currentPage - 1) * effectivePageSize;
   const endIndex = pageSize === 'all' ? totalItems : Math.min(startIndex + vehicles.length, totalItems);
 
-  // In backend pagination, vehicles returned by the backend is already the paginated set
+  // In backend pagination, vehicles returned by the backend is already the paginated set.
+  // Rows being actively edited (isDirty) are preserved so they never vanish while typing.
+  // Once saved, if Material Code is empty and "Material Code: Entered Only" is active, the row is hidden.
   const displayVehicles = (!canEdit || onlyMaterialNo)
-    ? vehicles.filter((v) => v.material_no && String(v.material_no).trim() !== '')
+    ? vehicles.filter((v) => v.isDirty || (v.material_no && String(v.material_no).trim() !== ''))
     : vehicles;
   const paginatedVehicles = displayVehicles;
 
@@ -1282,6 +1309,9 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                             readOnly={!canEdit}
                             onChange={(e) => canEdit && handleRowChange(v.id, 'material_no', e.target.value)}
                             onBlur={() => canEdit && v.isDirty && handleSaveCarDetails(v)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.target.blur();
+                            }}
                             placeholder={canEdit ? 'e.g. MAT-10294' : '—'}
                             className={`w-full bg-slate-950/90 border ${canEdit ? 'border-slate-700 focus:border-amber-500' : 'border-slate-800/60 cursor-default opacity-80'} rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-mono font-medium shadow-inner`}
                           />
@@ -1297,6 +1327,9 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                             readOnly={!canEdit}
                             onChange={(e) => canEdit && handleRowChange(v.id, 'car_name', e.target.value)}
                             onBlur={() => canEdit && v.isDirty && handleSaveCarDetails(v)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') e.target.blur();
+                            }}
                             placeholder={canEdit ? 'e.g. Hilux 4.0L V6 4x4 GR-Sport' : '—'}
                             className={`w-full bg-slate-950/90 border ${canEdit ? 'border-slate-700 focus:border-amber-500' : 'border-slate-800/60 cursor-default opacity-80'} rounded-lg px-3 py-1.5 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-medium shadow-inner`}
                           />
@@ -1365,7 +1398,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                             <button
                               onClick={() => handleSaveCarDetails(v)}
                               disabled={isSaving}
-                              title="Save Car Name & Description"
+                              title="Save Material No, Car Name & Description"
                               className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-md shadow-emerald-900/40 animate-pulse transition-all"
                             >
                               <Save size={12} />
