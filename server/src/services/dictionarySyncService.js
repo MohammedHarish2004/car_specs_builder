@@ -232,3 +232,59 @@ export function syncVehicleSpecifications(db, vehicleId) {
   `).run(vehicleId);
 }
 
+/**
+ * Ensures a vehicle has all its technical_data records populated into model_specifications.
+ * Matches existing specification_dictionary entries where available.
+ */
+export function ensureVehicleSpecsPopulated(db, vehicleId) {
+  const existingCount = db.prepare('SELECT COUNT(*) as count FROM model_specifications WHERE vehicle_model_id = ?').get(vehicleId).count;
+
+  if (existingCount === 0) {
+    const rawTech = db.prepare(`
+      SELECT option_code, option_value FROM technical_data WHERE vehicle_model_id = ? ORDER BY option_code ASC
+    `).all(vehicleId);
+
+    const findDict = db.prepare(`
+      SELECT customer_description, option_type 
+      FROM specification_dictionary 
+      WHERE option_code = ? AND option_value = ?
+    `);
+
+    const findCodeCategory = db.prepare(`
+      SELECT option_type 
+      FROM specification_dictionary 
+      WHERE option_code = ? AND option_type != 'N/A' AND option_type IS NOT NULL AND option_type != ''
+      ORDER BY updated_at DESC LIMIT 1
+    `);
+
+    const insertSpec = db.prepare(`
+      INSERT OR IGNORE INTO model_specifications 
+      (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source)
+      VALUES (?, ?, ?, ?, ?, 0, ?)
+    `);
+
+    const insertDict = db.prepare(`
+      INSERT OR IGNORE INTO specification_dictionary
+      (option_code, option_value, customer_description, option_type, is_highlighted, updated_at)
+      VALUES (?, ?, ?, ?, 0, CURRENT_TIMESTAMP)
+    `);
+
+    db.transaction(() => {
+      rawTech.forEach(t => {
+        const dictMatch = findDict.get(t.option_code, t.option_value);
+        let rawDesc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
+        const desc = String(rawDesc).trim().toUpperCase();
+        let type = dictMatch?.option_type;
+        if (!type || type === 'N/A') {
+          const fallback = findCodeCategory.get(t.option_code);
+          type = fallback?.option_type || 'N/A';
+        }
+        const src = dictMatch ? 'dictionary' : 'auto-generated';
+        insertSpec.run(vehicleId, t.option_code, t.option_value, desc, type, src);
+        insertDict.run(t.option_code, t.option_value, desc, type);
+      });
+    })();
+  }
+}
+
+

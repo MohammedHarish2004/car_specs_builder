@@ -16,7 +16,8 @@ import {
   Check,
   ChevronDown,
   Maximize2,
-  Minimize2
+  Minimize2,
+  FileSpreadsheet
 } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext';
@@ -51,6 +52,7 @@ export default function VehicleComparisonModal({
   isOpen,
   onClose,
   selectedVehicleIds = [],
+  allSelectedVehicleIds = [],
   onSaveSuccess,
   showToast,
 }) {
@@ -60,12 +62,62 @@ export default function VehicleComparisonModal({
   const [specs, setSpecs] = useState([]);
   const [initialSpecs, setInitialSpecs] = useState([]);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
 
   // Filters inside modal
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'same' | 'different' | 'highlighted'
   const [syncDictionary, setSyncDictionary] = useState(true);
   const [isFullView, setIsFullView] = useState(false); // Full view / maximize modal toggle
+
+  const handleExportExcel = async () => {
+    const idsToExport = allSelectedVehicleIds && allSelectedVehicleIds.length > 0
+      ? allSelectedVehicleIds
+      : selectedVehicleIds;
+
+    if (!idsToExport || idsToExport.length === 0) {
+      if (showToast) {
+        showToast({
+          type: 'warning',
+          title: 'No Vehicles Selected',
+          message: 'No vehicles are selected for Excel export.',
+        });
+      }
+      return;
+    }
+
+    try {
+      setExportingExcel(true);
+      const blob = await api.exportMatrixExcel(idsToExport);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const baseName = baseModelPrefix || 'Vehicles';
+      a.download = `${baseName}_Comparison_Matrix_${idsToExport.length}_Cars_${Date.now()}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+
+      if (showToast) {
+        showToast({
+          type: 'success',
+          title: 'Excel Export Complete',
+          message: `Successfully exported specifications matrix for ${idsToExport.length} vehicle${idsToExport.length > 1 ? 's' : ''} to Excel.`,
+        });
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({
+          type: 'error',
+          title: 'Export Failed',
+          message: err.message || 'Failed to export Excel matrix.',
+        });
+      }
+    } finally {
+      setExportingExcel(false);
+    }
+  };
 
   // Load comparison specifications whenever modal opens
   useEffect(() => {
@@ -416,8 +468,25 @@ export default function VehicleComparisonModal({
                 </div>
               </div>
 
-              {/* Action Buttons: Full View Toggle & Close */}
+              {/* Action Buttons: Export Excel, Full View Toggle & Close */}
               <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  disabled={exportingExcel}
+                  className="px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-all shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-emerald-950/40 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  title={`Export Excel specifications matrix (${allSelectedVehicleIds?.length > selectedVehicleIds.length ? allSelectedVehicleIds.length : selectedVehicleIds.length} vehicle(s))`}
+                >
+                  <FileSpreadsheet size={13} className={exportingExcel ? 'animate-spin' : ''} />
+                  <span>
+                    {exportingExcel
+                      ? 'Exporting...'
+                      : allSelectedVehicleIds?.length > selectedVehicleIds.length
+                      ? `Export Excel (${allSelectedVehicleIds.length})`
+                      : 'Export Excel'}
+                  </span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setIsFullView(!isFullView)}

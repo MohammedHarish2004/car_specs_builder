@@ -14,7 +14,6 @@ router.get('/template', (req, res) => {
       ['Code', 'Value 1', 'Value 2', 'Value 3'],
       ['Model', 'CAMRY', 'CAMRY', 'CAMRY'],
       ['Katashiki', 'AXVA80L-AEZGBV', 'AXVA80L-AEZGBV', 'AXVA80L-AEZNBV'],
-      ['SFX Name', 'G GRADE', 'SPORTS GRADE', 'N GRADE'],
       ['SFX ORDER', 'CM', 'CS', 'CL'],
       ['Model Year', '2026', '2026', '2026'],
       ['ENGINE', '2.5L 4-CYLINDER DOHC 16V', '2.5L 4-CYLINDER SPORT TUNED', '2.5L 4-CYLINDER DOHC 16V'],
@@ -61,8 +60,60 @@ router.get('/template', (req, res) => {
   }
 });
 
-// Excel importing and previews require authentication and Write privileges (Admin & Marketing only)
+// All subsequent Excel endpoints require user authentication
 router.use(authenticateToken);
+
+// 2. Export Multi-Vehicle Specifications Matrix (Infinite vehicle limit, round-trip compatible with matrix import)
+router.post('/export-matrix', (req, res) => {
+  try {
+    const rawIds = req.body?.vehicleIds ?? (req.query?.vehicleIds ? String(req.query.vehicleIds).split(',') : []);
+    const vehicleIds = (Array.isArray(rawIds) ? rawIds : [rawIds])
+      .map(id => parseInt(id, 10))
+      .filter(id => !isNaN(id) && id > 0);
+
+    if (vehicleIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'At least one vehicle must be selected for Excel export.' });
+    }
+
+    const { buffer, filename, vehiclesCount, optionsCount } = ExcelService.exportMatrixWorkbook(vehicleIds);
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    return res.end(buffer);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Also support GET for direct download links if ever needed
+router.get('/export-matrix', (req, res) => {
+  try {
+    const rawIds = req.query?.vehicleIds ? String(req.query.vehicleIds).split(',') : [];
+    const vehicleIds = rawIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id) && id > 0);
+
+    if (vehicleIds.length === 0) {
+      return res.status(400).json({ success: false, error: 'At least one vehicle must be selected for Excel export.' });
+    }
+
+    const { buffer, filename } = ExcelService.exportMatrixWorkbook(vehicleIds);
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    return res.end(buffer);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// Excel importing and previews require Write privileges (Admin & Marketing only)
 router.use(requireWrite);
 
 // Configure Multer for Excel file uploads in memory for fast processing

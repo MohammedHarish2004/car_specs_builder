@@ -27,7 +27,11 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
-  ChevronsRight
+  ChevronsRight,
+  FileSpreadsheet,
+  CheckSquare,
+  X,
+  Copy
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -119,22 +123,22 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
   const handleDragStart = (e) => {
     // Ignore drags initiated on interactive elements
-    if (e.target && e.target.closest('button, input, textarea, a, svg, path')) return;
-    e.preventDefault();
+    if (e.target && e.target.closest('button, input, textarea, a, select')) return;
+    if (e.type === 'mousedown' && e.button !== 0) return; // Only primary mouse button
     setIsDraggingDock(true);
     const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
     const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
 
     const dockElem = document.getElementById('comparison-floating-dock');
-    const rect = dockElem ? dockElem.getBoundingClientRect() : { left: 100, top: 100, width: 400, height: 60 };
+    const rect = dockElem ? dockElem.getBoundingClientRect() : { left: 100, top: 100, width: 620, height: 100 };
 
     dragStartRef.current = {
       mouseX: clientX,
       mouseY: clientY,
       dockLeft: rect.left,
       dockTop: rect.top,
-      width: rect.width || 400,
-      height: rect.height || 60,
+      width: rect.width || 620,
+      height: rect.height || 100,
     };
   };
 
@@ -147,8 +151,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       const deltaX = clientX - dragStartRef.current.mouseX;
       const deltaY = clientY - dragStartRef.current.mouseY;
 
-      const dockW = dragStartRef.current.width || 360;
-      const dockH = dragStartRef.current.height || 54;
+      const dockW = dragStartRef.current.width || 620;
+      const dockH = dragStartRef.current.height || 100;
 
       const maxLeft = Math.max(10, window.innerWidth - dockW - 10);
       const maxTop = Math.max(70, window.innerHeight - dockH - 10);
@@ -242,6 +246,17 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
     const targetModelYear = targetCar.model_year ? String(targetCar.model_year).trim() : '';
 
+    // If starting a new comparison (first vehicle selected), clear search and variant-specific filters
+    // so ALL available vehicles sharing the same Base Model & Model Year are immediately displayed!
+    if (!selectedVehicleIds.includes(vehicleId) && selectedVehicleIds.length === 0) {
+      setSearch('');
+      setSelectedKatashiki('');
+      setSelectedSfx('');
+      setSelectedBaseModel(targetBaseModel);
+      setSelectedYear(targetModelYear);
+      setCurrentPage(1);
+    }
+
     setSelectedVehicleIds((prev) => {
       if (prev.includes(vehicleId)) {
         return prev.filter((id) => id !== vehicleId);
@@ -270,18 +285,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
           return prev;
         }
 
-        if (prev.length >= 4) {
-          if (showToast) {
-            showToast({
-              type: 'warning',
-              title: 'Maximum Reached',
-              message: 'Comparison is limited to a maximum of 4 vehicles.',
-            });
-          }
-          return prev;
-        }
-
-        // Cache the newly selected vehicle object
+        // Cache the newly selected vehicle object (infinite number of vehicles supported for Excel export)
         setSelectedCarsCache((cache) => ({ ...cache, [targetCar.id]: targetCar }));
         return [...prev, vehicleId];
       }
@@ -293,17 +297,77 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     setSelectedCarsCache({});
   };
 
+  // Excel Export Handler (infinite number of vehicles supported)
+  const [exportingExcel, setExportingExcel] = useState(false);
+
+  const handleExportExcel = async (ids = selectedVehicleIds) => {
+    const idsToExport = Array.isArray(ids) && ids.length > 0 ? ids : selectedVehicleIds;
+    if (!idsToExport || idsToExport.length === 0) {
+      if (showToast) {
+        showToast({
+          type: 'warning',
+          title: 'No Vehicles Selected',
+          message: 'Please select at least one vehicle to export to Excel.',
+        });
+      }
+      return;
+    }
+
+    try {
+      setExportingExcel(true);
+      const blob = await api.exportMatrixExcel(idsToExport);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const baseName = activeBaseModel || 'Vehicles';
+      a.download = `${baseName}_Comparison_Matrix_${idsToExport.length}_Cars_${Date.now()}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+
+      if (showToast) {
+        showToast({
+          type: 'success',
+          title: 'Excel Export Successful',
+          message: `Successfully exported specifications matrix for ${idsToExport.length} vehicle${idsToExport.length > 1 ? 's' : ''} to Excel.`,
+        });
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({
+          type: 'error',
+          title: 'Export Failed',
+          message: err.message || 'Failed to export Excel matrix.',
+        });
+      }
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
   const handleOpenComparison = () => {
     if (selectedVehicleIds.length < 2) {
       if (showToast) {
         showToast({
           type: 'warning',
           title: 'Select at least 2 vehicles',
-          message: 'Please select between 2 and 4 vehicles to compare.',
+          message: 'Please select at least 2 vehicles to compare.',
         });
       }
       return;
     }
+
+    if (selectedVehicleIds.length > 4) {
+      if (showToast) {
+        showToast({
+          type: 'info',
+          title: 'Comparing First 4 Vehicles',
+          message: `Batch edit is limited to 4 vehicles on screen. Comparing the first 4 of ${selectedVehicleIds.length} selected vehicles. Use Excel Export to export all ${selectedVehicleIds.length} vehicles without limit.`,
+        });
+      }
+    }
+
     setIsCompareModalOpen(true);
   };
 
@@ -407,8 +471,8 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         search: search.trim(),
         modelYear: (isComparisonActive && activeModelYear) ? activeModelYear : selectedYear,
         baseModel: (isComparisonActive && activeBaseModel) ? activeBaseModel : selectedBaseModel,
-        katashiki: selectedKatashiki,
-        sfx: selectedSfx,
+        katashiki: isComparisonActive ? '' : selectedKatashiki,
+        sfx: isComparisonActive ? '' : selectedSfx,
         hasMaterialNo: !canEdit ? 'true' : (onlyMaterialNo ? 'true' : ''),
         page: currentPage,
         limit: pageSize,
@@ -711,15 +775,22 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
   const handleClearAllFilters = () => {
     setSearch('');
-    setSelectedYear('');
-    setSelectedBaseModel('');
-    setSelectedKatashiki('');
-    setSelectedSfx('');
+    if (isComparisonActive) {
+      setSelectedKatashiki('');
+      setSelectedSfx('');
+      if (activeBaseModel) setSelectedBaseModel(activeBaseModel);
+      if (activeModelYear) setSelectedYear(activeModelYear);
+    } else {
+      setSelectedYear('');
+      setSelectedBaseModel('');
+      setSelectedKatashiki('');
+      setSelectedSfx('');
+    }
   };
 
-  const hasActiveFilters = Boolean(
-    search || selectedYear || selectedBaseModel || selectedKatashiki || selectedSfx
-  );
+  const hasActiveFilters = isComparisonActive
+    ? Boolean(search || selectedKatashiki || selectedSfx)
+    : Boolean(search || selectedYear || selectedBaseModel || selectedKatashiki || selectedSfx);
 
   // Handle local typing in table row for Car Name & Description
   const handleRowChange = (id, field, value) => {
@@ -849,6 +920,52 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
     : vehicles;
   const paginatedVehicles = displayVehicles;
 
+  // Toggle selection of all currently displayed variants sharing the active base model
+  const isAllBaseModelSelected = React.useMemo(() => {
+    if (!displayVehicles || displayVehicles.length === 0 || selectedVehicleIds.length === 0) return false;
+    return displayVehicles.every((v) => selectedVehicleIds.includes(v.id));
+  }, [displayVehicles, selectedVehicleIds]);
+
+  const handleToggleSelectAllBaseModel = () => {
+    if (!displayVehicles || displayVehicles.length === 0) return;
+
+    if (isAllBaseModelSelected) {
+      // Deselect all displayed vehicles
+      setSelectedVehicleIds((prev) => prev.filter((id) => !displayVehicles.some((v) => v.id === id)));
+    } else {
+      // Filter displayed vehicles that match active or target base model & model year
+      const firstCar = displayVehicles[0];
+      const targetBase = firstCar?.katashiki && firstCar.katashiki.includes('-')
+        ? firstCar.katashiki.split('-')[0].trim()
+        : (firstCar?.katashiki || '').trim();
+      const targetMY = firstCar?.model_year ? String(firstCar.model_year).trim() : '';
+
+      const matching = displayVehicles.filter((v) => {
+        const bm = v.katashiki && v.katashiki.includes('-')
+          ? v.katashiki.split('-')[0].trim()
+          : (v.katashiki || '').trim();
+        const my = v.model_year ? String(v.model_year).trim() : '';
+        const matchBase = activeBaseModel ? bm === activeBaseModel : bm === targetBase;
+        const matchYear = activeModelYear ? my === activeModelYear : my === targetMY;
+        return matchBase && matchYear;
+      });
+
+      if (matching.length === 0) return;
+
+      const newCache = { ...selectedCarsCache };
+      const idsToAdd = [];
+      for (const v of matching) {
+        newCache[v.id] = v;
+        if (!selectedVehicleIds.includes(v.id)) {
+          idsToAdd.push(v.id);
+        }
+      }
+
+      setSelectedCarsCache(newCache);
+      setSelectedVehicleIds((prev) => [...prev, ...idsToAdd]);
+    }
+  };
+
   // Auto-clamp currentPage if it exceeds totalPages
   useEffect(() => {
     if (currentPage > totalPages && totalPages > 0) {
@@ -920,34 +1037,43 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               </button>
             )}
 
+            {/* Export Excel Button (if 1+ vehicles selected - infinite limit) */}
+            {selectedVehicleIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => handleExportExcel()}
+                disabled={exportingExcel}
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold shadow-md shadow-emerald-950/40 flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+                title={`Export matrix Excel for all ${selectedVehicleIds.length} selected vehicles (infinite limit)`}
+              >
+                <FileSpreadsheet size={13} className={exportingExcel ? 'animate-spin' : ''} />
+                <span>{exportingExcel ? 'Exporting...' : `Export Excel (${selectedVehicleIds.length})`}</span>
+              </button>
+            )}
+
             {/* Compare & Batch Edit Button (if 2+ vehicles selected) */}
             {selectedVehicleIds.length >= 2 && (
               <button
                 type="button"
                 onClick={handleOpenComparison}
                 className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold shadow-md shadow-emerald-950/40 flex items-center gap-1.5 transition-all ring-2 ring-emerald-500/40 animate-pulse"
-                title="Compare and batch edit specifications across selected vehicles"
+                title={selectedVehicleIds.length > 4 ? `Batch edit displays up to 4 vehicles on screen. Comparing first 4 of ${selectedVehicleIds.length} selected vehicles.` : "Compare and batch edit specifications across selected vehicles"}
               >
                 <Sliders size={13} />
-                <span>Compare & Batch Edit ({selectedVehicleIds.length})</span>
+                <span>
+                  {selectedVehicleIds.length > 4
+                    ? `Compare First 4 Cars`
+                    : `Compare & Batch Edit (${selectedVehicleIds.length})`}
+                </span>
               </button>
             )}
 
             {hasActiveFilters && (
               <button
                 type="button"
-                onClick={(e) => {
-                  if (handleBlockedFilterClick(e)) return;
-                  handleClearAllFilters();
-                }}
-                className={`px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors shadow-sm ${
-                  isComparisonActive ? 'opacity-60 cursor-not-allowed' : ''
-                }`}
-                title={
-                  isComparisonActive
-                    ? 'While comparing, changing model is not allowed. Clear comparison first.'
-                    : 'Reset all active filters'
-                }
+                onClick={handleClearAllFilters}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
+                title="Reset active filters"
               >
                 <RotateCcw size={13} className="text-amber-400" />
                 <span>Reset Filters</span>
@@ -994,29 +1120,38 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         {/* 5-Column Search & Cascading Filter Controls Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 items-end">
           {/* 1. Global Search */}
-          <div
-            onClickCapture={isComparisonActive ? handleBlockedFilterClick : undefined}
-            className={isComparisonActive ? 'cursor-not-allowed opacity-60' : ''}
-            title={isComparisonActive ? 'While comparing, changing model is not allowed. Clear comparison first.' : ''}
-          >
-            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-              Search Text
+          <div>
+            <label className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1 flex items-center justify-between">
+              <span>Search Text</span>
+              {isComparisonActive && activeBaseModel && (
+                <span className="text-[10px] text-emerald-400 font-normal">
+                  in {activeBaseModel}
+                </span>
+              )}
             </label>
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={search}
-                disabled={isComparisonActive}
-                onChange={(e) => {
-                  if (isComparisonActive) return;
-                  setSearch(e.target.value);
-                }}
-                placeholder="Search Katashiki, SFX, Name..."
-                className={`w-full bg-slate-900 border border-slate-700/80 focus:border-emerald-500 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition-colors ${
-                  isComparisonActive ? 'cursor-not-allowed' : ''
-                }`}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  isComparisonActive && activeBaseModel
+                    ? `Search within ${activeBaseModel}...`
+                    : "Search Katashiki, SFX, Name..."
+                }
+                className="w-full bg-slate-900 border border-slate-700/80 focus:border-emerald-500 rounded-xl pl-9 pr-8 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none transition-colors"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-0.5 rounded-full transition-colors cursor-pointer"
+                  title="Clear search text"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
           </div>
 
@@ -1149,9 +1284,22 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                   </th>
                 )}
                 <th className="py-3.5 px-3 w-12 text-center">
-                  <span className="text-emerald-400 font-bold" title="Select 2 to 4 cars to compare & batch edit">
-                    Compare
-                  </span>
+                  {isComparisonActive ? (
+                    <div className="flex flex-col items-center justify-center gap-0.5">
+                      <input
+                        type="checkbox"
+                        checked={isAllBaseModelSelected}
+                        onChange={handleToggleSelectAllBaseModel}
+                        title={isAllBaseModelSelected ? "Deselect All Variants" : "Select All Variants for Excel Export"}
+                        className="w-3.5 h-3.5 rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 accent-emerald-500 cursor-pointer"
+                      />
+                      <span className="text-[9px] text-emerald-400 font-bold leading-none">ALL</span>
+                    </div>
+                  ) : (
+                    <span className="text-emerald-400 font-bold" title="Select vehicles to compare & export to Excel">
+                      Compare
+                    </span>
+                  )}
                 </th>
                 <th className="py-3.5 px-4 min-w-[140px]">Katashiki (Model)</th>
                 <th className="py-3.5 px-3 min-w-[85px] text-center">
@@ -1215,14 +1363,9 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                   const isSaving = savingRows[v.id];
                   const isSelected = selectedVehicleIds.includes(v.id);
                   const isBulkSelected = selectedIds.has(v.id);
-                  const isLimitReached = selectedVehicleIds.length >= 4;
-
-                  const isCheckboxDisabled = !isSelected && isLimitReached;
                   const checkboxTooltip = isSelected
-                    ? 'Selected for comparison (click to deselect)'
-                    : isLimitReached
-                    ? 'Maximum 4 vehicles allowed for comparison'
-                    : 'Select vehicle for multi-car comparison';
+                    ? 'Selected (click to deselect)'
+                    : 'Select vehicle for Excel export & comparison';
 
                   return (
                     <tr
@@ -1248,46 +1391,59 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                         </td>
                       )}
 
-                      {/* Compare Selection Checkbox (Min 2, Max 4 - Strict Same Base Model & Same Model Year) */}
-                      <td
-                        className="py-3 px-3 text-center"
-                        onClickCapture={(e) => {
-                          if (isCheckboxDisabled && !isSelected) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            if (showToast) {
-                              showToast({
-                                type: 'warning',
-                                title: 'Maximum Reached',
-                                message: 'Comparison is limited to a maximum of 4 vehicles.',
-                              });
-                            }
-                          }
-                        }}
-                      >
+                      {/* Compare Selection Checkbox (Unlimited for Excel export, max 4 for on-screen batch edit) */}
+                      <td className="py-3 px-3 text-center">
                         <input
                           type="checkbox"
                           checked={isSelected}
-                          disabled={isCheckboxDisabled}
                           onChange={() => handleToggleVehicleSelection(v.id)}
-                          className={`w-4 h-4 rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 accent-emerald-500 cursor-pointer ${
-                            isCheckboxDisabled ? 'opacity-30 cursor-not-allowed' : ''
-                          }`}
+                          className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500 accent-emerald-500 cursor-pointer"
                           title={checkboxTooltip}
                         />
                       </td>
 
                       {/* Model No (Katashiki) */}
-                      <td className="py-3 px-4 font-mono">
-                        <div className="font-bold text-white text-xs">
-                          {v.katashiki && v.katashiki.includes('-') ? (
-                            <div className="flex items-center gap-0.5">
-                              <span className="text-emerald-400 font-bold">{v.katashiki.split('-')[0]}</span>
-                              <span className="text-slate-300">-{v.katashiki.split('-').slice(1).join('-')}</span>
-                            </div>
-                          ) : (
-                            <span>{v.katashiki || '-'}</span>
-                          )}
+                      <td
+                        className="py-3 px-4 font-mono whitespace-nowrap"
+                        onCopy={(e) => {
+                          const selection = window.getSelection()?.toString();
+                          if (selection) {
+                            e.clipboardData.setData('text/plain', selection.replace(/[\r\n]+/g, ''));
+                            e.preventDefault();
+                          }
+                        }}
+                      >
+                        <div className="font-bold text-white text-xs inline-flex items-center gap-1.5 group/kat">
+                          <span className="inline whitespace-nowrap">
+                            {v.katashiki && v.katashiki.includes('-') ? (
+                              <>
+                                <span className="text-emerald-400 font-bold">{v.katashiki.split('-')[0]}</span>
+                                <span className="text-slate-300">-{v.katashiki.split('-').slice(1).join('-')}</span>
+                              </>
+                            ) : (
+                              v.katashiki || '-'
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (v.katashiki) {
+                                navigator.clipboard.writeText(v.katashiki);
+                                if (showToast) {
+                                  showToast({
+                                    type: 'success',
+                                    title: 'Copied',
+                                    message: `Copied "${v.katashiki}" to clipboard`,
+                                  });
+                                }
+                              }
+                            }}
+                            className="opacity-0 group-hover/kat:opacity-100 p-0.5 rounded hover:bg-slate-700/80 text-slate-400 hover:text-white transition-opacity cursor-pointer"
+                            title={`Copy "${v.katashiki}" to clipboard`}
+                          >
+                            <Copy size={11} />
+                          </button>
                         </div>
                       </td>
 
@@ -1835,165 +1991,195 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       {selectedVehicleIds.length > 0 && (
         <div
           id="comparison-floating-dock"
-          style={
-            dockPos
-              ? { left: `${dockPos.left}px`, top: `${dockPos.top}px`, position: 'fixed' }
-              : undefined
-          }
-          className={`${
-            dockPos
-              ? 'z-[9900]'
-              : dockCorner === 'top'
-              ? 'fixed top-20 right-6 z-[9900] max-w-[94vw]'
-              : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9900] max-w-[94vw]'
-          } bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-2.5 shadow-2xl shadow-black/90 flex flex-wrap items-center justify-between gap-3 animate-in slide-in-from-bottom-3 transition-shadow ${
-            isDraggingDock ? 'ring-2 ring-emerald-500 shadow-emerald-950/80 cursor-grabbing' : ''
-          }`}
-        >
-          {/* Drag Handle to move dock anywhere */}
-          <div
-            onMouseDown={handleDragStart}
-            onTouchStart={handleDragStart}
-            className="cursor-grab active:cursor-grabbing p-1.5 text-slate-400 hover:text-white shrink-0 rounded-lg hover:bg-slate-800 transition-colors"
-            title="Click and drag to move this dock anywhere on screen"
+            style={
+              dockPos
+                ? { left: `${dockPos.left}px`, top: `${dockPos.top}px`, position: 'fixed', transform: 'none' }
+                : undefined
+            }
+            className={`${
+              dockPos
+                ? 'fixed z-[9900]'
+                : dockCorner === 'top'
+                ? 'fixed top-20 right-6 z-[9900]'
+                : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9900]'
+            } bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-3 sm:p-3.5 shadow-2xl shadow-black/90 flex flex-col gap-2.5 animate-in slide-in-from-bottom-3 transition-shadow w-[94vw] sm:w-auto sm:min-w-[620px] sm:max-w-[780px] box-border select-none ${
+              isDraggingDock ? 'ring-2 ring-emerald-500 shadow-emerald-950/80 cursor-grabbing' : ''
+            }`}
           >
-            <GripVertical size={16} />
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <div className="flex flex-col">
-              <span className="text-xs font-bold text-white whitespace-nowrap">
-                {selectedVehicleIds.length} of 4 Selected
-              </span>
-              <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-tight">
+            {/* 1. Header Row (Draggable area) */}
+            <div
+              onMouseDown={handleDragStart}
+              onTouchStart={handleDragStart}
+              className="flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing pb-1.5 border-b border-slate-800/80 select-none touch-none"
+              title="Click and drag anywhere on this header to move dock"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="p-1 text-slate-400 hover:text-white shrink-0 rounded hover:bg-slate-800 transition-colors">
+                  <GripVertical size={16} />
+                </div>
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span className="text-xs font-bold text-white whitespace-nowrap">
+                  {selectedVehicleIds.length} Vehicle{selectedVehicleIds.length > 1 ? 's' : ''} Selected
+                </span>
                 {activeBaseModel && (
-                  <span className="text-emerald-400">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 truncate">
                     Base: {activeBaseModel}
                   </span>
                 )}
                 {activeModelYear && (
-                  <>
-                    <span className="text-slate-500">•</span>
-                    <span className="text-indigo-300">
-                      MY: {activeModelYear}
-                    </span>
-                  </>
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                    MY: {activeModelYear}
+                  </span>
                 )}
+              </div>
+
+              {/* Header Controls: Move to Top/Bottom, Clear, Minimize */}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleDockCorner}
+                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1 cursor-pointer"
+                  title={dockCorner === 'bottom' ? 'Dock to Top Corner' : 'Dock to Bottom Center'}
+                >
+                  {dockCorner === 'bottom' ? (
+                    <>
+                      <ArrowUpRight size={12} className="text-emerald-400" />
+                      <span className="text-[10px] font-bold text-emerald-400 hidden sm:inline">Top</span>
+                    </>
+                  ) : (
+                    <>
+                      <ArrowDownLeft size={12} className="text-teal-400" />
+                      <span className="text-[10px] font-bold text-teal-300 hidden sm:inline">Bottom</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleClearSelection}
+                  className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
+                  title="Clear all selected vehicles"
+                >
+                  Clear
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsDockMinimized((prev) => !prev)}
+                  className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-colors cursor-pointer"
+                  title={isDockMinimized ? 'Expand vehicle list' : 'Minimize bar'}
+                >
+                  {isDockMinimized ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Chips Row (Vehicle Variants List) */}
+            {!isDockMinimized && (
+              <div className="flex items-center gap-1.5 flex-wrap max-h-24 overflow-y-auto pr-1">
+                {selectedVehicleIds.map((id, idx) => {
+                  const car = getCarById(id);
+                  if (!car) return null;
+                  return (
+                    <span
+                      key={id}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-mono whitespace-nowrap shadow-sm transition-colors"
+                    >
+                      <span className="text-[10px] font-bold text-slate-400 font-sans">#{idx + 1}</span>
+                      <span className="font-bold text-emerald-400">{car.katashiki}</span>
+                      {car.sfx && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[11px] border border-amber-500/30">
+                          {car.sfx}
+                        </span>
+                      )}
+                      {car.model_year && (
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold text-[10px] border border-indigo-500/30 font-sans">
+                          MY: {car.model_year}
+                        </span>
+                      )}
+                      {car.material_no && (
+                        <span className="text-[10px] text-slate-400 font-mono">
+                          {car.material_no}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleVehicleSelection(id);
+                        }}
+                        className="ml-1 w-4 h-4 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
+                        title="Remove vehicle"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* 3. Action Footer Row: Select/Deselect All, Export Excel, Compare & Batch Edit */}
+            <div className="flex items-center justify-between gap-2.5 pt-1.5 border-t border-slate-800/80 flex-wrap sm:flex-nowrap">
+              {/* Left: Select/Deselect All */}
+              <button
+                type="button"
+                onClick={handleToggleSelectAllBaseModel}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+                title="Select or deselect all variants of this base model"
+              >
+                <CheckSquare size={13} className="text-emerald-400" />
+                <span>{isAllBaseModelSelected ? 'Deselect All' : 'Select All'}</span>
+              </button>
+
+              {/* Right: Export Excel + Compare & Batch Edit */}
+              <div className="flex items-center gap-2 shrink-0 ml-auto">
+                <button
+                  type="button"
+                  onClick={() => handleExportExcel()}
+                  disabled={exportingExcel || selectedVehicleIds.length === 0}
+                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shrink-0 whitespace-nowrap bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/50 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  title={`Export matrix Excel for all ${selectedVehicleIds.length} selected vehicles (infinite limit)`}
+                >
+                  <FileSpreadsheet size={13} className={exportingExcel ? 'animate-spin' : ''} />
+                  <span>{exportingExcel ? 'Exporting...' : `Export Excel (${selectedVehicleIds.length})`}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={selectedVehicleIds.length < 2}
+                  onClick={handleOpenComparison}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shrink-0 whitespace-nowrap ${
+                    selectedVehicleIds.length >= 2
+                      ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-950/50 ring-2 ring-emerald-500/50 animate-pulse cursor-pointer'
+                      : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
+                  }`}
+                  title={
+                    selectedVehicleIds.length > 4
+                      ? `Batch edit modal displays first 4 vehicles on screen. Use Export Excel to export all ${selectedVehicleIds.length} cars.`
+                      : 'Open comparison & batch editor'
+                  }
+                >
+                  <Sliders size={13} />
+                  <span>
+                    {selectedVehicleIds.length < 2
+                      ? 'Select 1 More Car'
+                      : selectedVehicleIds.length > 4
+                      ? `Compare First 4 Cars`
+                      : `Compare & Batch Edit (${selectedVehicleIds.length} Cars)`}
+                  </span>
+                </button>
               </div>
             </div>
           </div>
-
-          {/* Fully visible chips with no overflow clipping (hidden if minimized) */}
-          {!isDockMinimized && (
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap max-h-24 overflow-y-auto">
-              {selectedVehicleIds.map((id, idx) => {
-                const car = getCarById(id);
-                if (!car) return null;
-                return (
-                  <span
-                    key={id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-800/90 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-mono whitespace-nowrap shadow-sm transition-colors"
-                  >
-                    <span className="text-[10px] font-bold text-slate-400 font-sans">#{idx + 1}</span>
-                    <span className="font-bold text-emerald-400">{car.katashiki}</span>
-                    {car.sfx && (
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold text-[11px] border border-amber-500/30">
-                        {car.sfx}
-                      </span>
-                    )}
-                    {car.model_year && (
-                      <span className="px-1.5 py-0.5 rounded dakr:bg-indigo-500/20 dark:text-indigo-300 text-indigo-500 font-bold text-[10px] border border-indigo-500/30 font-sans">
-                        MY: {car.model_year}
-                      </span>
-                    )}
-                    {car.material_no && (
-                      <span className="text-[10px] text-slate-400 font-mono">
-                        {car.material_no}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleVehicleSelection(id);
-                      }}
-                      className="ml-1 w-4 h-4 rounded-full flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
-                      title="Remove from comparison"
-                    >
-                      ×
-                    </button>
-                  </span>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="flex items-center gap-2 shrink-0 ml-auto">
-            {/* Minimize / Expand Toggle Button */}
-            <button
-              type="button"
-              onClick={() => setIsDockMinimized((prev) => !prev)}
-              className="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0"
-              title={isDockMinimized ? 'Expand comparison details' : 'Minimize bar to compact size'}
-            >
-              {isDockMinimized ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-
-            {/* Position Toggle Button: Move to Top Corner / Move to Bottom */}
-            <button
-              type="button"
-              onClick={toggleDockCorner}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0 flex items-center gap-1.5"
-              title={dockCorner === 'bottom' ? 'Move dock to Top Corner (so table rows below are not covered)' : 'Move dock to Bottom Center'}
-            >
-              {dockCorner === 'bottom' ? (
-                <>
-                  <ArrowUpRight size={13} className="text-emerald-400" />
-                  <span className="text-[11px] font-bold text-emerald-400">Move to Top</span>
-                </>
-              ) : (
-                <>
-                  <ArrowDownLeft size={13} className="text-teal-400" />
-                  <span className="text-[11px] font-bold text-teal-300">Move to Bottom</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleClearSelection}
-              className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-semibold border border-slate-700 transition-colors shrink-0"
-            >
-              Clear
-            </button>
-
-            <button
-              type="button"
-              disabled={selectedVehicleIds.length < 2}
-              onClick={handleOpenComparison}
-              className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg shrink-0 whitespace-nowrap ${
-                selectedVehicleIds.length >= 2
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-950/50 ring-2 ring-emerald-500/50 animate-pulse cursor-pointer'
-                  : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-              }`}
-            >
-              <Sliders size={13} />
-              <span>
-                {selectedVehicleIds.length < 2
-                  ? 'Select 1 More Car'
-                  : `Compare & Batch Edit (${selectedVehicleIds.length} Cars)`}
-              </span>
-            </button>
-          </div>
-        </div>
-      )}
+        )}
 
       {/* 4-Car Specification Comparison & Batch Matrix Modal (Single Modal) */}
       <VehicleComparisonModal
         isOpen={isCompareModalOpen}
         onClose={() => setIsCompareModalOpen(false)}
-        selectedVehicleIds={selectedVehicleIds}
+        selectedVehicleIds={selectedVehicleIds.slice(0, 4)}
+        allSelectedVehicleIds={selectedVehicleIds}
         onSaveSuccess={() => {
           fetchVehicles();
         }}

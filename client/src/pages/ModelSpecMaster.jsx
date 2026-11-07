@@ -16,7 +16,8 @@ import {
   ArrowRight,
   FileText,
   Trash2,
-  RefreshCw
+  RefreshCw,
+  FileSpreadsheet
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -48,6 +49,7 @@ export default function ModelSpecMaster({
   const [originalSpecs, setOriginalSpecs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState(null); // callback fn when navigation is blocked by unsaved changes
 
   // Delete & Multi-select State
@@ -464,6 +466,60 @@ export default function ModelSpecMaster({
     }
   };
 
+  // Export single vehicle specifications in Matrix format
+  // Columns: Option Code, Option Value, Customer Details, Option Type
+  const handleExportExcel = async () => {
+    if (!vehicle) {
+      if (showToast) {
+        showToast({
+          type: 'warning',
+          title: 'No Vehicle Selected',
+          message: 'Please select and fetch a vehicle model first.',
+        });
+      }
+      return;
+    }
+
+    // If there are unsaved edits, save them first so exported Excel includes the latest edits
+    if (hasUnsavedChanges && canEdit) {
+      const saved = await handleSave();
+      if (!saved) return;
+    }
+
+    try {
+      setExportingExcel(true);
+      const blob = await api.exportMatrixExcel([vehicle.id]);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const sfxPart = vehicle.sfx ? `_${vehicle.sfx}` : '';
+      const baseName = vehicle.katashiki || 'Vehicle';
+      a.download = `${baseName}${sfxPart}_Specs_${Date.now()}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+
+      if (showToast) {
+        showToast({
+          type: 'success',
+          title: 'Excel Export Complete',
+          message: `Exported specifications for ${vehicle.katashiki}${sfxPart} to Excel.`,
+        });
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({
+          type: 'error',
+          title: 'Export Failed',
+          message: err.message || 'Failed to export specifications to Excel.',
+        });
+      }
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
   // Revert unsaved edits
   const handleRevertAll = () => {
     setSpecifications(originalSpecs.map((s) => ({ ...s })));
@@ -817,6 +873,18 @@ export default function ModelSpecMaster({
                   Sales View (Read Only)
                 </div>
               )}
+
+              {/* Export Excel Button for this vehicle (Matrix layout) */}
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={exportingExcel || !vehicle}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                title={`Export specifications for ${vehicle?.katashiki || 'this vehicle'} to Excel (Option Code, Option Value, Customer Details, Option Type)`}
+              >
+                <FileSpreadsheet size={14} className={exportingExcel ? 'animate-spin' : ''} />
+                <span>{exportingExcel ? 'Exporting...' : 'Export Excel'}</span>
+              </button>
 
             </div>
           </div>

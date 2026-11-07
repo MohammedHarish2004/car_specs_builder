@@ -122,6 +122,10 @@ export const api = {
     return apiRequest('/excel/import', { method: 'POST', body: formData });
   },
   downloadExcelTemplate: () => apiRequest('/excel/template'),
+  exportMatrixExcel: (vehicleIds) => apiRequest('/excel/export-matrix', {
+    method: 'POST',
+    body: JSON.stringify({ vehicleIds }),
+  }),
 
   // Model Specification Master (MSM)
   getSpecFilters: (params = {}) => {

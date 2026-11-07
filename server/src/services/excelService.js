@@ -1,14 +1,14 @@
 import * as XLSX from 'xlsx';
 import { getDatabase } from '../db/database.js';
-import { syncDictionaryAndSpecifications } from './dictionarySyncService.js';
+import { syncDictionaryAndSpecifications, ensureVehicleSpecsPopulated } from './dictionarySyncService.js';
 
 // Common synonyms for auto-detecting column headers in tabular mode
 const COLUMN_SYNONYMS = {
   model_year: ['model year', 'modelyear', 'model_year', 'my', 'year'],
   katashiki: ['katashiki', 'katashiki code', 'model', 'model no', 'model_code', 'modelcode', 'frame', 'chassis'],
-  sfx: ['sfx order', 'sfx_order', 'sfx', 'sfx no', 'sfx no.', 'sfx code', 'sfx_code', 'sfx #', 'sfx_number', 'order'],
+  sfx: ['sfx', 'sfx no', 'sfx no.', 'sfx code', 'sfx_code', 'sfx #', 'sfx_number', 'order'],
   option_code: ['option code', 'option_code', 'opt code', 'feature code', 'code'],
-  option_value: ['option value', 'option_value', 'opt value', 'value', 'description value', 'spec value'],
+  option_value: ['option value', 'option_value', 'opt value', 'value', 'description value', 'spec value', 'option value 1'],
 };
 
 // Normalize Year string: "26 MODEL" -> "2026", "27YM" -> "2027", "2026" -> "2026"
@@ -51,38 +51,36 @@ export class ExcelService {
       let sfxRowIdx = -1;
       let sfxNameRowIdx = -1;
       let modelRowIdx = -1;
+      let materialRowIdx = -1;
 
       for (let r = 0; r < rawAoA.length; r++) {
         const cell0 = String(rawAoA[r]?.[0] || '').trim().toLowerCase();
         if (cell0 === 'katashiki' || cell0 === 'katashiki code') {
           if (katashikiRowIdx === -1) katashikiRowIdx = r;
         } else if (
-          cell0 === 'sfx order' ||
           cell0 === 'sfx' ||
           cell0 === 'sfx no' ||
           cell0 === 'sfx no.' ||
           cell0 === 'sfx code' ||
-          cell0 === 'sfx_order' ||
           cell0 === 'sfx_code' ||
-          cell0.startsWith('sfx order') ||
           cell0.startsWith('sfx no') ||
           cell0.startsWith('sfx code')
         ) {
           if (sfxRowIdx === -1) sfxRowIdx = r;
-        } else if (
-          cell0 === 'sfx name' ||
-          cell0 === 'sfx_name' ||
-          cell0.startsWith('sfx name') ||
-          cell0 === 'grade' ||
-          cell0 === 'grade name'
-        ) {
-          if (sfxNameRowIdx === -1) sfxNameRowIdx = r;
-        } else if (cell0 === 'model' || cell0 === 'model name' || cell0 === 'car name') {
+        }else if (cell0 === 'model' || cell0 === 'model name' || cell0 === 'car name') {
           if (modelRowIdx === -1) modelRowIdx = r;
         } else if (cell0 === 'model code' || cell0 === 'model no') {
           if (legacyModelRowIdx === -1) legacyModelRowIdx = r;
         } else if (cell0 === 'model year' || cell0 === 'my' || cell0 === 'year') {
           if (yearRowIdx === -1) yearRowIdx = r;
+        } else if (
+          cell0 === 'material no' ||
+          cell0 === 'material no.' ||
+          cell0 === 'material code' ||
+          cell0 === 'material_no' ||
+          cell0 === 'material'
+        ) {
+          if (materialRowIdx === -1) materialRowIdx = r;
         }
       }
 
@@ -92,7 +90,7 @@ export class ExcelService {
       }
 
       // If Katashiki, Model, SFX or Year are found in Column A, it's a Matrix sheet!
-      const metaCount = [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, modelRowIdx].filter(idx => idx >= 0).length;
+      const metaCount = [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, modelRowIdx, materialRowIdx].filter(idx => idx >= 0).length;
       const firstRowCol0 = String(rawAoA[0]?.[0] || '').trim().toLowerCase();
       const firstRowCol1 = String(rawAoA[0]?.[1] || '').trim().toLowerCase();
 
@@ -103,7 +101,7 @@ export class ExcelService {
         const variantColumns = [];
 
         const metadataRowIndices = new Set(
-          [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, sfxNameRowIdx, modelRowIdx].filter(idx => idx >= 0)
+          [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, sfxNameRowIdx, modelRowIdx, materialRowIdx].filter(idx => idx >= 0)
         );
 
         for (let c = 1; c < totalCols; c++) {
@@ -224,6 +222,7 @@ export class ExcelService {
     let sfxRowIdx = -1;
     let sfxNameRowIdx = -1;
     let modelRowIdx = -1;
+    let materialRowIdx = -1;
 
     // Scan Column A across all rows for key metadata rows
     for (let r = 0; r < rawAoA.length; r++) {
@@ -231,32 +230,29 @@ export class ExcelService {
       if (cell0 === 'katashiki' || cell0 === 'katashiki code') {
         if (katashikiRowIdx === -1) katashikiRowIdx = r;
       } else if (
-        cell0 === 'sfx order' ||
         cell0 === 'sfx' ||
         cell0 === 'sfx no' ||
         cell0 === 'sfx no.' ||
         cell0 === 'sfx code' ||
-        cell0 === 'sfx_order' ||
         cell0 === 'sfx_code' ||
-        cell0.startsWith('sfx order') ||
         cell0.startsWith('sfx no') ||
         cell0.startsWith('sfx code')
       ) {
         if (sfxRowIdx === -1) sfxRowIdx = r;
-      } else if (
-        cell0 === 'sfx name' ||
-        cell0 === 'sfx_name' ||
-        cell0.startsWith('sfx name') ||
-        cell0 === 'grade' ||
-        cell0 === 'grade name'
-      ) {
-        if (sfxNameRowIdx === -1) sfxNameRowIdx = r;
       } else if (cell0 === 'model' || cell0 === 'model name' || cell0 === 'car name') {
         if (modelRowIdx === -1) modelRowIdx = r;
       } else if (cell0 === 'model code' || cell0 === 'model no') {
         if (legacyModelRowIdx === -1) legacyModelRowIdx = r;
       } else if (cell0 === 'model year' || cell0 === 'my' || cell0 === 'year') {
         if (yearRowIdx === -1) yearRowIdx = r;
+      } else if (
+        cell0 === 'material no' ||
+        cell0 === 'material no.' ||
+        cell0 === 'material code' ||
+        cell0 === 'material_no' ||
+        cell0 === 'material'
+      ) {
+        if (materialRowIdx === -1) materialRowIdx = r;
       }
     }
 
@@ -269,7 +265,7 @@ export class ExcelService {
     }
 
     const metadataRowIndices = new Set(
-      [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, sfxNameRowIdx, modelRowIdx].filter(i => i >= 0)
+      [katashikiRowIdx, legacyModelRowIdx, yearRowIdx, sfxRowIdx, sfxNameRowIdx, modelRowIdx, materialRowIdx].filter(i => i >= 0)
     );
 
     const fallbackYear = String(matrixConfig.defaultYear || '2026').trim();
@@ -288,6 +284,7 @@ export class ExcelService {
       const sfxName = sfxNameRowIdx >= 0 ? String(rawAoA[sfxNameRowIdx]?.[c] || '').trim() : '';
       const modelName = modelRowIdx >= 0 ? String(rawAoA[modelRowIdx]?.[c] || '').trim() : '';
       const rawYear = yearRowIdx >= 0 ? String(rawAoA[yearRowIdx]?.[c] || '').trim() : '';
+      const materialNo = materialRowIdx >= 0 ? String(rawAoA[materialRowIdx]?.[c] || '').trim() : '';
       const modelYear = normalizeModelYear(rawYear, fallbackYear);
 
       const carName = [modelName, sfxName].filter(Boolean).join(' ').trim();
@@ -315,9 +312,52 @@ export class ExcelService {
         sfx,
         sfxName,
         carName,
+        materialNo,
         optionsCount: 0,
       });
     }
+
+    // Check if Option Type and/or Customer Details columns are present in row 0
+    let optionTypeColIdx = -1;
+    let fallbackCustomerDetailsColIdx = -1;
+
+    for (let c = 1; c < totalCols; c++) {
+      if (variants.some(v => v.colIndex === c)) continue;
+      const h = String(rawAoA[0]?.[c] || '').trim().toLowerCase();
+      if (h.includes('type') || h.includes('category')) {
+        optionTypeColIdx = c;
+      } else if (h.includes('customer') || h.includes('detail') || h.includes('desc')) {
+        if (fallbackCustomerDetailsColIdx === -1) {
+          fallbackCustomerDetailsColIdx = c;
+        }
+      }
+    }
+
+    // Determine dedicated customer details column for each variant (e.g. interleaved Col c + 1 or indexed)
+    variants.forEach((variant, vIdx) => {
+      // 1. Check adjacent column c + 1
+      const nextCol = variant.colIndex + 1;
+      if (nextCol < totalCols && !variants.some(v => v.colIndex === nextCol)) {
+        const nextHeader = String(rawAoA[0]?.[nextCol] || '').trim().toLowerCase();
+        if (nextHeader.includes('customer') || nextHeader.includes('detail') || nextHeader.includes('desc')) {
+          variant.customerDetailsCol = nextCol;
+          return;
+        }
+      }
+
+      // 2. Check by index match: e.g. "Customer Details 1", "Customer Details 2"
+      for (let c = 1; c < totalCols; c++) {
+        if (variants.some(v => v.colIndex === c)) continue;
+        const h = String(rawAoA[0]?.[c] || '').trim().toLowerCase();
+        if ((h.includes('customer') || h.includes('detail') || h.includes('desc')) && h.includes(String(vIdx + 1))) {
+          variant.customerDetailsCol = c;
+          return;
+        }
+      }
+
+      // 3. Fallback to single/first customer details column if present
+      variant.customerDetailsCol = fallbackCustomerDetailsColIdx;
+    });
 
     // 2. Extract technical options (skipping metadata rows and empty rows)
     for (let r = 1; r < rawAoA.length; r++) {
@@ -326,14 +366,20 @@ export class ExcelService {
       const optionCode = String(rawAoA[r]?.[0] || '').trim();
       if (!optionCode) continue;
 
-      // Ignore any SFX / MODEL / GRADE rows if present in raw excel files
+      // Ignore any SFX / MODEL / GRADE / MATERIAL rows if present in raw excel files
       const normCode = optionCode.toLowerCase().replace(/[\s_-]+/g, '');
-      if (normCode.startsWith('sfx') || normCode === 'sfxorder' || normCode === 'sfxcode' || normCode === 'sfxname') continue;
+      if (normCode.startsWith('sfx') ||  normCode === 'sfxcode' || normCode === 'sfxname') continue;
       if (normCode === 'model' || normCode === 'modelno' || normCode === 'modelcode' || normCode === 'grade') continue;
+      if (normCode.startsWith('material') || normCode === 'materialno' || normCode === 'materialcode') continue;
+
+      const rowOptionType = optionTypeColIdx >= 0 ? String(rawAoA[r]?.[optionTypeColIdx] || '').trim() : '';
 
       variants.forEach(variant => {
         const optionValue = String(rawAoA[r]?.[variant.colIndex] || '').trim();
         if (!optionValue) return;
+
+        const custCol = variant.customerDetailsCol !== undefined ? variant.customerDetailsCol : fallbackCustomerDetailsColIdx;
+        const rowCustomerDetails = custCol >= 0 ? String(rawAoA[r]?.[custCol] || '').trim() : '';
 
         const uniqueKey = `${variant.modelYear}__${variant.katashiki}__${variant.sfx || ''}__${optionCode}__${optionValue}`.toUpperCase();
 
@@ -351,8 +397,11 @@ export class ExcelService {
           katashiki: variant.katashiki,
           sfx: variant.sfx || '',
           carName: variant.carName || '',
+          materialNo: variant.materialNo || '',
           optionCode,
           optionValue,
+          customerDescription: rowCustomerDetails || '',
+          optionType: rowOptionType || 'N/A',
         });
       });
     }
@@ -400,7 +449,7 @@ export class ExcelService {
       const rowNum = index + 2;
       const modelYear = String(row[mapping.model_year] || '').trim();
       const katashiki = String(row[mapping.katashiki] || row[mapping.model_code] || '').trim();
-      const sfx = String(row[mapping.sfx] || row[mapping.sfx_order] || row[mapping.sfx_code] || '').trim();
+      const sfx = String(row[mapping.sfx] || row[mapping.sfx_code] || '').trim();
       const optionCode = String(row[mapping.option_code] || '').trim();
       const optionValue = String(row[mapping.option_value] || '').trim();
 
@@ -478,21 +527,27 @@ export class ExcelService {
     }
 
     const findVehicleStmt = db.prepare(`
-      SELECT id, car_name, sfx FROM vehicle_models 
+      SELECT id, car_name, sfx, material_no FROM vehicle_models 
       WHERE model_year = ? 
         AND (katashiki = ? OR (katashiki IS NULL AND ? IS NULL))
         AND (sfx = ? OR (sfx IS NULL AND ? IS NULL) OR (sfx = '' AND ? = ''))
     `);
 
     const insertVehicleStmt = db.prepare(`
-      INSERT INTO vehicle_models (model_year, katashiki, sfx, car_name)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO vehicle_models (model_year, katashiki, sfx, car_name, material_no)
+      VALUES (?, ?, ?, ?, ?)
     `);
 
     const updateVehicleCarNameStmt = db.prepare(`
       UPDATE vehicle_models 
       SET car_name = ? 
       WHERE id = ? AND (car_name IS NULL OR car_name = '')
+    `);
+
+    const updateVehicleMaterialNoStmt = db.prepare(`
+      UPDATE vehicle_models 
+      SET material_no = ? 
+      WHERE id = ? AND (material_no IS NULL OR material_no = '')
     `);
 
     const insertTechnicalDataStmt = db.prepare(`
@@ -518,7 +573,7 @@ export class ExcelService {
 
     const transaction = db.transaction(() => {
       allRecords.forEach((record) => {
-        const { modelYear, katashiki, sfx, carName, optionCode, optionValue } = record;
+        const { modelYear, katashiki, sfx, carName, materialNo, optionCode, optionValue } = record;
 
         const cleanSfx = (sfx || '').trim();
         const vKey = `${modelYear}__${katashiki || ''}__${cleanSfx}`;
@@ -536,12 +591,16 @@ export class ExcelService {
             if (carName && (!existing.car_name || existing.car_name.trim() === '')) {
               updateVehicleCarNameStmt.run(carName, vehicleId);
             }
+            if (materialNo && (!existing.material_no || existing.material_no.trim() === '')) {
+              updateVehicleMaterialNoStmt.run(materialNo, vehicleId);
+            }
           } else {
             const insertResult = insertVehicleStmt.run(
               modelYear,
               katashiki || null,
               cleanSfx,
-              carName || null
+              carName || null,
+              materialNo || ''
             );
             vehicleId = insertResult.lastInsertRowid;
           }
@@ -554,19 +613,28 @@ export class ExcelService {
           importedCount++;
         }
 
-        // Auto-match Specification Dictionary by (option_code + option_value)
+        // Auto-match Specification Dictionary or use Excel imported customer details & option type
         const dictMatch = findDictionaryStmt.get(optionCode, optionValue);
         let custDesc = '';
         let optType = 'N/A';
         let source = 'auto-generated';
 
-        if (dictMatch && dictMatch.customer_description) {
+        if (record.customerDescription && record.customerDescription.trim()) {
+          custDesc = String(record.customerDescription).trim().toUpperCase();
+          source = 'excel_matrix_import';
+        } else if (dictMatch && dictMatch.customer_description) {
           custDesc = String(dictMatch.customer_description).trim().toUpperCase();
           optType = dictMatch.option_type || 'N/A';
           source = 'dictionary';
         } else {
           // Default concatenated customer description in uppercase
           custDesc = `${optionCode} - ${optionValue}`.toUpperCase();
+        }
+
+        if (record.optionType && record.optionType.trim() && record.optionType !== 'N/A') {
+          optType = record.optionType.trim();
+        } else if (optType === 'N/A' && dictMatch && dictMatch.option_type && dictMatch.option_type !== 'N/A') {
+          optType = dictMatch.option_type.trim();
         }
 
         insertModelSpecStmt.run(vehicleId, optionCode, optionValue, custDesc, optType, source);
@@ -644,5 +712,253 @@ export class ExcelService {
     XLSX.utils.book_append_sheet(wb, wsMatrix, 'IMV3');
 
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  }
+
+  /**
+   * Export multiple vehicles in Matrix layout (Option Code in Col A, Option Value 1..N in subsequent cols)
+   * Infinite number of vehicles supported. Format matches matrix import format exactly.
+   */
+  static exportMatrixWorkbook(vehicleIds = []) {
+    const db = getDatabase();
+    if (!db) {
+      throw new Error('Database is not initialized.');
+    }
+
+    const ids = [...new Set((Array.isArray(vehicleIds) ? vehicleIds : [vehicleIds])
+      .map(id => parseInt(id, 10))
+      .filter(id => !isNaN(id) && id > 0))];
+
+    if (ids.length === 0) {
+      throw new Error('At least one vehicle must be selected for Excel matrix export.');
+    }
+
+    const placeholders = ids.map(() => '?').join(',');
+    const vehicles = db.prepare(`
+      SELECT id, model_year, katashiki, sfx, material_no, car_name, car_description
+      FROM vehicle_models
+      WHERE id IN (${placeholders})
+      ORDER BY katashiki ASC, sfx ASC, model_year DESC
+    `).all(...ids);
+
+    if (vehicles.length === 0) {
+      throw new Error('No matching vehicle records found for the selected IDs.');
+    }
+
+    // Ensure specs are populated for all selected vehicles
+    for (const v of vehicles) {
+      ensureVehicleSpecsPopulated(db, v.id);
+    }
+
+    // Query specs from model_specifications
+    const specs = db.prepare(`
+      SELECT vehicle_model_id, option_code, option_value, customer_description, option_type
+      FROM model_specifications
+      WHERE vehicle_model_id IN (${placeholders})
+      ORDER BY option_code ASC
+    `).all(...vehicles.map(v => v.id));
+
+    // Also fallback check technical_data for any options not in model_specifications
+    const techData = db.prepare(`
+      SELECT vehicle_model_id, option_code, option_value
+      FROM technical_data
+      WHERE vehicle_model_id IN (${placeholders})
+      ORDER BY option_code ASC
+    `).all(...vehicles.map(v => v.id));
+
+    // Also query specification_dictionary for fallback customer descriptions and option categories
+    const dictRows = db.prepare(`
+      SELECT option_code, option_value, customer_description, option_type
+      FROM specification_dictionary
+    `).all();
+
+    const dictDescMap = new Map();
+    const dictTypeMap = new Map();
+    for (const d of dictRows) {
+      const code = String(d.option_code || '').trim().toUpperCase();
+      const val = String(d.option_value || '').trim();
+      if (code && val && d.customer_description) {
+        dictDescMap.set(`${code}__${val}`, String(d.customer_description).trim());
+      }
+      if (code && d.option_type && d.option_type !== 'N/A' && !dictTypeMap.has(code)) {
+        dictTypeMap.set(code, String(d.option_type).trim());
+      }
+    }
+
+    // Map of vehicleId -> Map<optionCode, string (option_value)>
+    // Map of vehicleId -> Map<optionCode, string (customer_description)>
+    const vehicleOptionsMap = new Map();
+    const vehicleCustomerMap = new Map();
+    for (const v of vehicles) {
+      vehicleOptionsMap.set(v.id, new Map());
+      vehicleCustomerMap.set(v.id, new Map());
+    }
+
+    // 1. First fill from technical_data
+    for (const t of techData) {
+      const code = String(t.option_code || '').trim();
+      const val = String(t.option_value || '').trim();
+      if (!code || !val) continue;
+      const vMap = vehicleOptionsMap.get(t.vehicle_model_id);
+      if (vMap && !vMap.has(code)) {
+        vMap.set(code, val);
+      }
+      const cMap = vehicleCustomerMap.get(t.vehicle_model_id);
+      if (cMap && !cMap.has(code)) {
+        const fallbackDesc = dictDescMap.get(`${code.toUpperCase()}__${val}`);
+        if (fallbackDesc) cMap.set(code, fallbackDesc);
+      }
+    }
+
+    // 2. Then overwrite/supplement with model_specifications (user edits take priority)
+    const codeTypeMap = new Map();
+    for (const s of specs) {
+      const code = String(s.option_code || '').trim();
+      const val = String(s.option_value || '').trim();
+      if (!code) continue;
+      const vMap = vehicleOptionsMap.get(s.vehicle_model_id);
+      if (vMap) {
+        vMap.set(code, val);
+      }
+      const cMap = vehicleCustomerMap.get(s.vehicle_model_id);
+      if (cMap) {
+        const desc = s.customer_description ? String(s.customer_description).trim() : (dictDescMap.get(`${code.toUpperCase()}__${val}`) || '');
+        if (desc) cMap.set(code, desc);
+      }
+      if (s.option_type && s.option_type !== 'N/A' && !codeTypeMap.has(code)) {
+        codeTypeMap.set(code, String(s.option_type).trim());
+      }
+    }
+
+    // Collect all distinct option codes across all vehicles
+    const metadataCodes = new Set([
+      'sfx', 'sfxcode', 'sfxname', 'model', 'modelno', 'modelcode', 'grade',
+      'materialno', 'materialcode', 'katashiki', 'modelyear', 'year', 'my', 'material'
+    ]);
+
+    const allOptionCodes = new Set();
+    for (const [_, vMap] of vehicleOptionsMap.entries()) {
+      for (const code of vMap.keys()) {
+        const norm = code.toLowerCase().replace(/[\s_-]+/g, '');
+        if (!metadataCodes.has(norm)) {
+          allOptionCodes.add(code);
+        }
+      }
+    }
+
+    const sortedOptionCodes = Array.from(allOptionCodes).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+    );
+
+    // Build Sheet 1: Matrix Array-of-Arrays (AOA) with Option Code, Option Value 1, Customer Details 1, Option Value 2, Customer Details 2, ... Option Type
+    const aoa1 = [];
+
+    const isSingle = vehicles.length === 1;
+    const singleV = vehicles[0];
+
+    // Order: Option Code, Option Value 1, Customer Details 1, Option Value 2, Customer Details 2, ... Option Type
+    const headerRow1 = ['Option Code'];
+    vehicles.forEach((_, i) => {
+      const num = i + 1;
+      headerRow1.push(`Option Value ${num}`);
+      headerRow1.push(`Customer Details ${num}`);
+    });
+    headerRow1.push('Option Type');
+    aoa1.push(headerRow1);
+
+    // Metadata Rows matching matrix template structure:
+    // For each vehicle: 2 columns [value, '']
+    // Final column: ''
+    aoa1.push(['Model', ...vehicles.flatMap(v => [v.car_name || '', '']), '']);
+    aoa1.push(['Katashiki', ...vehicles.flatMap(v => [v.katashiki || '', '']), '']);
+    aoa1.push(['SFX Order', ...vehicles.flatMap(v => [v.sfx || '', '']), '']);
+    aoa1.push(['Model Year', ...vehicles.flatMap(v => [v.model_year ? String(v.model_year) : '', '']), '']);
+    aoa1.push(['Material No', ...vehicles.flatMap(v => [v.material_no || '', '']), '']);
+
+    // Specification Rows:
+    // [code, val1, desc1, val2, desc2, ... valN, descN, optType]
+    for (const code of sortedOptionCodes) {
+      const optType = codeTypeMap.get(code) || dictTypeMap.get(code.toUpperCase()) || 'N/A';
+      const row = [code];
+      for (const v of vehicles) {
+        const val = vehicleOptionsMap.get(v.id)?.get(code) || '';
+        const desc = vehicleCustomerMap.get(v.id)?.get(code) || '';
+        row.push(val);
+        row.push(desc);
+      }
+      row.push(optType);
+      aoa1.push(row);
+    }
+
+    // Build Sheet 2: Vehicle-by-Vehicle Customer Details Matrix
+    const aoa2 = [];
+    const headerRow2 = [
+      'Option Code',
+      ...vehicles.map((_, i) => `Customer Details ${i + 1}`),
+      'Option Type',
+    ];
+    aoa2.push(headerRow2);
+
+    aoa2.push(['Model', ...vehicles.map(v => v.car_name || ''), '']);
+    aoa2.push(['Katashiki', ...vehicles.map(v => v.katashiki || ''), '']);
+    aoa2.push(['SFX Order', ...vehicles.map(v => v.sfx || ''), '']);
+    aoa2.push(['Model Year', ...vehicles.map(v => v.model_year ? String(v.model_year) : ''), '']);
+    aoa2.push(['Material No', ...vehicles.map(v => v.material_no || ''), '']);
+
+    for (const code of sortedOptionCodes) {
+      const optType = codeTypeMap.get(code) || dictTypeMap.get(code.toUpperCase()) || 'N/A';
+      const row = [code];
+      for (const v of vehicles) {
+        const d = vehicleCustomerMap.get(v.id)?.get(code) || '';
+        row.push(d);
+      }
+      row.push(optType);
+      aoa2.push(row);
+    }
+
+    // Create Worksheets & Workbook
+    const ws1 = XLSX.utils.aoa_to_sheet(aoa1);
+    ws1['!cols'] = [
+      { wch: 30 }, // Option Code
+      ...vehicles.flatMap(() => [
+        { wch: 36 }, // Option Value i
+        { wch: 42 }, // Customer Details i
+      ]),
+      { wch: 16 }, // Option Type
+    ];
+
+    const ws2 = XLSX.utils.aoa_to_sheet(aoa2);
+    ws2['!cols'] = [
+      { wch: 30 }, // Option Code
+      ...vehicles.map(() => ({ wch: 42 })), // Customer Details 1..N
+      { wch: 16 }, // Option Type
+    ];
+
+    const wb = XLSX.utils.book_new();
+    const firstKatashiki = vehicles[0]?.katashiki || 'Vehicles';
+    const baseModelPrefix = firstKatashiki.includes('-')
+      ? firstKatashiki.split('-')[0].trim()
+      : firstKatashiki.trim();
+
+    const cleanSheetName1 = isSingle
+      ? `${(singleV.katashiki || 'Vehicle').substring(0, 18)}_Specs`.replace(/[*?:/\[\]\\]/g, '_')
+      : `${baseModelPrefix.substring(0, 18)}_Matrix`.replace(/[*?:/\[\]\\]/g, '_');
+    const cleanSheetName2 = isSingle
+      ? `${(singleV.katashiki || 'Vehicle').substring(0, 15)}_Customer`.replace(/[*?:/\[\]\\]/g, '_')
+      : `${baseModelPrefix.substring(0, 15)}_Customer_Specs`.replace(/[*?:/\[\]\\]/g, '_');
+
+    XLSX.utils.book_append_sheet(wb, ws1, cleanSheetName1 || 'Specs_Export');
+    XLSX.utils.book_append_sheet(wb, ws2, cleanSheetName2 || 'Customer_Specs');
+
+    const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+    const filename = isSingle
+      ? `${singleV.katashiki || 'Vehicle'}${singleV.sfx ? `_${singleV.sfx}` : ''}_Specs_${Date.now()}.xlsx`
+      : `${baseModelPrefix || 'Vehicles'}_Comparison_Matrix_${Date.now()}.xlsx`;
+
+    return {
+      buffer,
+      filename,
+      vehiclesCount: vehicles.length,
+      optionsCount: sortedOptionCodes.length,
+    };
   }
 }

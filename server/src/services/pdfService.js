@@ -1033,12 +1033,6 @@ export function buildSpecSheetHtml({
     }
 
     /* Highlighted Specifications (Custom Requested Highlight in PDF) */
-    .highlighted-feature,
-    .highlighted-spec-row {
-      background: #f7f9f2 !important; /* Clean, subtle tint (replaces dark yellow) */
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
     .left-col.highlighted-feature,
     .right-col.highlighted-feature,
     .highlighted-spec-key {
