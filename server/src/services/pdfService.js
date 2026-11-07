@@ -1,6 +1,9 @@
 import puppeteer from 'puppeteer';
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
+import { execSync } from 'child_process';
+import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import { getDatabase } from '../db/database.js';
 import { config } from '../config.js';
 
@@ -127,18 +130,26 @@ export function getBrowserExecutablePath() {
     const programFiles = process.env['ProgramFiles'] || 'C:\\Program Files';
     const localAppData = process.env['LOCALAPPDATA'] || '';
     const programData = process.env['ProgramData'] || 'C:\\ProgramData';
+    const userProfile = process.env['USERPROFILE'] || '';
+    const systemDrive = process.env['SystemDrive'] || 'C:';
 
     const winCandidates = [
       // Microsoft Edge (Standard Chromium browser pre-installed on 100% of Windows 10 & 11 PCs)
       path.join(programFilesX86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
       path.join(programFiles, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(systemDrive, 'Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(systemDrive, 'Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
       path.join(localAppData, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
       path.join(programData, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      path.join(userProfile, 'AppData', 'Local', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
 
       // Google Chrome
       path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
       path.join(programFilesX86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(systemDrive, 'Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(systemDrive, 'Program Files (x86)', 'Google', 'Chrome', 'Application', 'chrome.exe'),
       path.join(localAppData, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      path.join(userProfile, 'AppData', 'Local', 'Google', 'Chrome', 'Application', 'chrome.exe'),
 
       // Brave Browser
       path.join(programFiles, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
@@ -149,6 +160,21 @@ export function getBrowserExecutablePath() {
     for (const p of winCandidates) {
       if (p && fs.existsSync(p)) return p;
     }
+
+    // Windows PATH fallback via where.exe
+    try {
+      const whereEdge = execSync('where msedge', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim().split(/\r?\n/)[0];
+      if (whereEdge && fs.existsSync(whereEdge)) return whereEdge;
+    } catch (e) {}
+
+    // Windows Registry fallback
+    try {
+      const regOut = execSync('reg query "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe" /ve', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+      const match = regOut.match(/REG_SZ\s+(.*)/i);
+      if (match && match[1] && fs.existsSync(match[1].trim())) {
+        return match[1].trim();
+      }
+    } catch (e) {}
   }
 
   // 5. Linux Standard Browsers
@@ -249,6 +275,15 @@ export async function generateVehicleSpecPdf({
     }
   });
 
+  // Sort specifications alphabetically within each category box as requested
+  categoryOrder.forEach(cat => {
+    categorizedSpecs[cat].sort((a, b) => {
+      const nameA = (a.customer_description || a.option_value || a.option_code || '').trim().toLowerCase();
+      const nameB = (b.customer_description || b.option_value || b.option_code || '').trim().toLowerCase();
+      return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
+    });
+  });
+
   // 3. Fetch Images if requested
   let imagesToInclude = [];
 
@@ -347,6 +382,8 @@ export async function generateVehicleSpecPdf({
 
   // 6. Launch Puppeteer & print to PDF
   const browserExecutable = getBrowserExecutablePath();
+  const tempUserDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'motospec-pdf-'));
+
   const launchOptions = {
     headless: true,
     args: [
@@ -357,6 +394,7 @@ export async function generateVehicleSpecPdf({
       '--no-first-run',
       '--no-zygote',
       '--disable-extensions',
+      `--user-data-dir=${tempUserDataDir}`,
     ],
   };
 
@@ -413,15 +451,89 @@ export async function generateVehicleSpecPdf({
     const pdfUint8Array = await page.pdf({
       printBackground: true,
       preferCSSPageSize: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate: `
+        <div style="width: 100%; font-size: 9px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-weight: 600; color: #64748b; text-align: right; box-sizing: border-box; padding-right: 14mm; margin: 0; padding-bottom: 4mm;">
+          Page <span class="pageNumber"></span> of <span class="totalPages"></span>
+        </div>
+      `,
       margin: {
-        top: 0,
-        right: 0,
-        bottom: 0,
-        left: 0,
+        top: '12mm',
+        right: '14mm',
+        bottom: '15mm',
+        left: '14mm',
       },
     });
 
-    const pdfBuffer = Buffer.from(pdfUint8Array);
+    let pdfBuffer = Buffer.from(pdfUint8Array);
+
+    // If dedicated images are included, show page number in image also with white box black text small
+    if (encodedImages.length > 0) {
+      try {
+        const pdfDoc = await PDFDocument.load(pdfBuffer);
+        const totalPages = pdfDoc.getPageCount();
+        const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+
+        for (let i = 0; i < encodedImages.length; i++) {
+          const pageIndex = totalPages - encodedImages.length + i;
+          if (pageIndex >= 0 && pageIndex < totalPages) {
+            const pageNumber = pageIndex + 1;
+            const page = pdfDoc.getPage(pageIndex);
+            const { width, height } = page.getSize();
+
+            const text = `Page ${pageNumber} of ${totalPages}`;
+            const textSize = 8.5;
+            const textWidth = helveticaBold.widthOfTextAtSize(text, textSize);
+            const textHeight = helveticaBold.heightAtSize(textSize);
+
+            const paddingX = 8;
+            const paddingY = 4;
+            const boxWidth = textWidth + paddingX * 2;
+            const boxHeight = textHeight + paddingY * 2;
+
+            // Image has ~14mm (39.7pt) right margin and ~15mm (42.5pt) bottom margin
+            // Position the badge neatly inside the bottom-right corner of the image
+            const boxX = Math.max(10, width - 39.7 - boxWidth - 10);
+            const boxY = Math.max(10, 42.5 + 10);
+
+            // Draw crisp white box with subtle clean border
+            page.drawRectangle({
+              x: boxX,
+              y: boxY,
+              width: boxWidth,
+              height: boxHeight,
+              color: rgb(1, 1, 1),
+              borderWidth: 0.5,
+              borderColor: rgb(0.8, 0.8, 0.8),
+            });
+
+            // Draw crisp black text
+            page.drawText(text, {
+              x: boxX + paddingX,
+              y: boxY + paddingY + 1,
+              size: textSize,
+              font: helveticaBold,
+              color: rgb(0, 0, 0),
+            });
+          }
+        }
+
+        const modifiedBytes = await pdfDoc.save();
+        pdfBuffer = Buffer.from(modifiedBytes);
+      } catch (stampErr) {
+        console.error('[PDF] Failed to stamp page number on image pages:', stampErr);
+      }
+    }
+
+    // Save to disk if UPLOADS_DIR exists so download & preview URLs work reliably
+    try {
+      if (config.UPLOADS_DIR) {
+        fs.writeFileSync(path.join(config.UPLOADS_DIR, filename), pdfBuffer);
+      }
+    } catch (saveErr) {
+      console.warn('[PDF] Failed to save generated PDF to UPLOADS_DIR:', saveErr.message);
+    }
 
     return {
       success: true,
@@ -433,7 +545,12 @@ export async function generateVehicleSpecPdf({
       previewUrl: `/api/pdf/preview/${encodeURIComponent(filename)}`,
     };
   } finally {
-    await browser.close();
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
+    try {
+      fs.rmSync(tempUserDataDir, { recursive: true, force: true });
+    } catch (e) {}
   }
 }
 
@@ -451,8 +568,8 @@ export function buildSpecSheetHtml({
   const rawCarName = (vehicle.car_name || vehicle.katashiki || 'Vehicle Specification').trim();
   const carName = rawCarName;
   const modelYear = vehicle.model_year ? String(vehicle.model_year).trim() : '';
-  const carTitle = modelYear ? `${rawCarName} - ${modelYear}` : rawCarName;
-  const carDescription = (vehicle.car_description.toUpperCase() || '').trim();
+  const carTitle = rawCarName; // Model year removed from title as requested
+  const carDescription = (vehicle.car_description || '').trim();
 
   // Material Code (only if entered)
   const materialNo = (vehicle.material_no || '').trim();
@@ -546,11 +663,12 @@ export function buildSpecSheetHtml({
   <title>${escapeHtml(carName)} - Spec Sheet</title>
   <style>
     @page {
-      margin: 0;
+      size: A4 portrait;
+      margin: 12mm 14mm 15mm 14mm;
     }
     @page specSheet {
       size: A4 portrait;
-      margin: 0;
+      margin: 12mm 14mm 15mm 14mm;
     }
     ${images && images.length > 0 ? images.map((img, idx) => `
       @page dedicatedImagePage_${idx} {
@@ -578,9 +696,30 @@ export function buildSpecSheetHtml({
       page: specSheet;
       width: 100%;
       max-width: 100%;
-      margin: 0 auto;
-      padding: 12mm 14mm 14mm 14mm;
+      margin: 0;
+      padding: 0;
       box-sizing: border-box;
+    }
+
+    table.spec-document-layout {
+      width: 100%;
+      border-collapse: collapse;
+      border-spacing: 0;
+      border: none;
+      background: transparent;
+    }
+    table.spec-document-layout > thead {
+      display: table-header-group;
+    }
+    table.spec-document-layout > tbody {
+      display: table-row-group;
+    }
+    table.spec-document-layout > thead > tr > td,
+    table.spec-document-layout > tbody > tr > td {
+      border: none;
+      padding: 0;
+      margin: 0;
+      background: transparent;
     }
 
     /* Top Header Section */
@@ -624,12 +763,28 @@ export function buildSpecSheetHtml({
       margin-bottom: 4px;
       max-width: 95%;
     }
+    .header-model-year-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      line-height: 1.4;
+      margin-top: 4px;
+      margin-bottom: 3px;
+      white-space: nowrap;
+    }
+    .header-year-value {
+      font-weight: 800;
+      color: #556b1f;
+      font-size: 11.5px;
+    }
     .header-meta-group {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 16px;
-      margin-top: 4px;
+      margin-top: 2px;
     }
     .header-meta-row {
       display: flex;
@@ -936,50 +1091,97 @@ export function buildSpecSheetHtml({
 </head>
 <body>
   <div class="spec-sheet-container">
-    <!-- Header -->
-    <header class="header-banner">
-      <div class="header-left">
-        <h1 class="car-title">${escapeHtml(carTitle)}</h1>
-        ${carDescription ? `<p class="car-subtitle">${escapeHtml(carDescription)}</p>` : ''}
-        ${(modelCode || materialNo) ? `
-          <div class="header-meta-group">
-            ${modelCode ? `
-              <div class="header-meta-row">
-                <span class="header-meta-label">MODEL CODE:</span>
-                <span class="header-meta-value">${escapeHtml(modelCode)}</span>
+    <table class="spec-document-layout">
+      <thead>
+        <tr>
+          <td>
+            <!-- Header Banner: Repeats on all pages -->
+            <header class="header-banner">
+              <div class="header-left">
+                <h1 class="car-title">${escapeHtml(carTitle)}</h1>
+                <!-- Car Description (commented out as requested - uncomment in future if needed)
+                ${carDescription ? `<p class="car-subtitle">${escapeHtml(carDescription.toUpperCase())}</p>` : ''}
+                -->
+                ${modelYear ? `
+                  <div class="header-model-year-row">
+                    <span class="header-meta-label">MODEL YEAR:</span>
+                    <span class="header-meta-value header-year-value">${escapeHtml(modelYear)}</span>
+                  </div>
+                ` : ''}
+                ${(modelCode || materialNo) ? `
+                  <div class="header-meta-group">
+                    ${modelCode ? `
+                      <div class="header-meta-row">
+                        <span class="header-meta-label">MODEL CODE:</span>
+                        <span class="header-meta-value">${escapeHtml(modelCode)}</span>
+                      </div>
+                    ` : ''}
+                    ${materialNo ? `
+                      <div class="header-meta-row">
+                        <span class="header-meta-label">MATERIAL CODE:</span>
+                        <span class="header-meta-value">${escapeHtml(materialNo)}</span>
+                      </div>
+                    ` : ''}
+                  </div>
+                ` : ''}
               </div>
-            ` : ''}
-            ${materialNo ? `
-              <div class="header-meta-row">
-                <span class="header-meta-label">MATERIAL CODE:</span>
-                <span class="header-meta-value">${escapeHtml(materialNo)}</span>
+
+              <div class="header-right">
+                ${includeLogo && logoDataUrl ? `
+                  <img src="${logoDataUrl}" alt="Moto Spec" class="company-logo" />
+                ` : ''}
               </div>
-            ` : ''}
-          </div>
+            </header>
+          </td>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- 1. Technical Specs Table -->
+        ${categorizedSpecs['Technical'] && categorizedSpecs['Technical'].length > 0 ? `
+          <tr>
+            <td>
+              ${renderFeaturesTwoCol('Technical Specifications', categorizedSpecs['Technical'])}
+            </td>
+          </tr>
         ` : ''}
-      </div>
 
-      <div class="header-right">
-        ${includeLogo && logoDataUrl ? `
-          <img src="${logoDataUrl}" alt="Moto Spec" class="company-logo" />
+        <!-- 2. Exterior Features Table -->
+        ${categorizedSpecs['Exterior'] && categorizedSpecs['Exterior'].length > 0 ? `
+          <tr>
+            <td>
+              ${renderFeaturesTwoCol('Exterior Features', categorizedSpecs['Exterior'])}
+            </td>
+          </tr>
         ` : ''}
-      </div>
-    </header>
 
-    <!-- 1. Technical Specs Table -->
-    ${categorizedSpecs['Technical'] && categorizedSpecs['Technical'].length > 0 ? renderFeaturesTwoCol('Technical Specifications', categorizedSpecs['Technical']) : ''}
+        <!-- 3. Interior Features Table -->
+        ${categorizedSpecs['Interior'] && categorizedSpecs['Interior'].length > 0 ? `
+          <tr>
+            <td>
+              ${renderFeaturesTwoCol('Interior Features', categorizedSpecs['Interior'])}
+            </td>
+          </tr>
+        ` : ''}
 
-    <!-- 2. Exterior Features Table -->
-    ${categorizedSpecs['Exterior'] && categorizedSpecs['Exterior'].length > 0 ? renderFeaturesTwoCol('Exterior Features', categorizedSpecs['Exterior']) : ''}
+        <!-- 4. Safety Features Table -->
+        ${categorizedSpecs['Safety'] && categorizedSpecs['Safety'].length > 0 ? `
+          <tr>
+            <td>
+              ${renderFeaturesTwoCol('Safety & Security', categorizedSpecs['Safety'])}
+            </td>
+          </tr>
+        ` : ''}
 
-    <!-- 3. Interior Features Table -->
-    ${categorizedSpecs['Interior'] && categorizedSpecs['Interior'].length > 0 ? renderFeaturesTwoCol('Interior Features', categorizedSpecs['Interior']) : ''}
-
-    <!-- 4. Safety Features Table -->
-    ${categorizedSpecs['Safety'] && categorizedSpecs['Safety'].length > 0 ? renderFeaturesTwoCol('Safety & Security', categorizedSpecs['Safety']) : ''}
-
-    <!-- 5. Audio & Infotainment Table -->
-    ${categorizedSpecs['Audio'] && categorizedSpecs['Audio'].length > 0 ? renderFeaturesTwoCol('Audio & Multimedia', categorizedSpecs['Audio']) : ''}
+        <!-- 5. Audio & Infotainment Table -->
+        ${categorizedSpecs['Audio'] && categorizedSpecs['Audio'].length > 0 ? `
+          <tr>
+            <td>
+              ${renderFeaturesTwoCol('Audio & Multimedia', categorizedSpecs['Audio'])}
+            </td>
+          </tr>
+        ` : ''}
+      </tbody>
+    </table>
   </div>
 
   <!-- Dedicated Standalone Full-Page Images: ONLY IMAGE, NO TITLE, NO FOOTER, NO BACKGROUND -->

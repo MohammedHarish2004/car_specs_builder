@@ -564,7 +564,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                   </p>
                 </div>
 
-                {/* Marketing Car Description */}
+                {/* Marketing Car Description - commented out as requested. Uncomment in future if needed
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-[11px] font-bold text-slate-300">
@@ -593,6 +593,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                     Appears directly underneath the main title.
                   </p>
                 </div>
+                */}
               </div>
             </div>
 

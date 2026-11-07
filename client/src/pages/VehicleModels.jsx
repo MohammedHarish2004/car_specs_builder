@@ -1169,12 +1169,14 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                     Car Marketing Name (PDF)
                   </span>
                 </th>
+                {/* Car Description column commented out as requested. Uncomment in future if needed
                 <th className="py-3.5 px-3 min-w-[280px]">
                   <span className="flex items-center gap-1.5 text-amber-300">
                     <Sparkles size={13} />
                     Car Description (PDF Summary)
                   </span>
                 </th>
+                */}
                 <th className="py-3.5 px-3 text-center min-w-[70px]">Year</th>
                 <th className="py-3.5 px-3 min-w-[120px]">Specs & Options</th>
                 <th className="py-3.5 px-3 min-w-[110px]">Colors</th>
@@ -1184,7 +1186,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
             <tbody className="divide-y divide-slate-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan={canDelete ? 11 : 10} className="py-12 text-center text-slate-400">
+                  <td colSpan={canDelete ? 10 : 9} className="py-12 text-center text-slate-400">
                     <div className="inline-flex items-center gap-2">
                       <RefreshCw size={16} className="animate-spin text-emerald-400" />
                       Loading vehicle models...
@@ -1193,7 +1195,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                 </tr>
               ) : displayVehicles.length === 0 ? (
                 <tr>
-                  <td colSpan={canDelete ? 11 : 10} className="py-12 text-center text-slate-400 space-y-1">
+                  <td colSpan={canDelete ? 10 : 9} className="py-12 text-center text-slate-400 space-y-1">
                     <p className="font-semibold text-slate-300">
                       {isComparisonActive
                         ? `No other vehicles match Base Model "${activeBaseModel}" and Model Year "${activeModelYear}".`
@@ -1336,7 +1338,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                         </div>
                       </td>
 
-                      {/* Manual Typing: Car Description for PDF */}
+                      {/* Manual Typing: Car Description for PDF - commented out as requested. Uncomment in future if needed
                       <td className="py-2.5 px-3">
                         <div className="relative">
                           <textarea
@@ -1350,6 +1352,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                           />
                         </div>
                       </td>
+                      */}
 
                       {/* Year */}
                       <td className="py-3 px-3 text-center font-mono font-semibold text-xs">
@@ -1656,6 +1659,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                   />
                 </div>
 
+                {/* Car Description in Edit Modal commented out as requested. Uncomment in future if needed
                 <div>
                   <label className="block text-amber-300 font-bold mb-1 flex items-center gap-1.5">
                     <Sparkles size={13} />
@@ -1669,6 +1673,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                     className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white font-medium focus:border-amber-500 focus:outline-none resize-none"
                   />
                 </div>
+                */}
               </div>
 
               {/* Model Year, Katashiki (Model), SFX No., and Material No. */}

@@ -698,19 +698,28 @@ export default function ModelSpecMaster({
 
               {/* Type Filter Pills */}
               <div className="flex rounded-lg bg-slate-950 p-1 border border-slate-800 text-[11px] overflow-x-auto">
-                {['All', ...OPTION_TYPES, 'Unassigned'].map(t => (
-                  <button
-                    key={t}
-                    onClick={() => setTypeFilter(t)}
-                    className={`px-2.5 py-1 rounded font-semibold transition-all whitespace-nowrap ${
-                      typeFilter === t
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
+                {['All', ...OPTION_TYPES].map(t => {
+                  const count = t === 'All'
+                    ? specifications.length
+                    : specifications.filter(s => s.option_type === t).length;
+
+                  return (
+                    <button
+                      key={t}
+                      onClick={() => setTypeFilter(t)}
+                      className={`px-2.5 py-1 rounded font-semibold transition-all whitespace-nowrap flex items-center gap-1.5 ${
+                        typeFilter === t
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <span>{t}</span>
+                      <span className={`text-[10px] font-mono ${typeFilter === t ? 'text-emerald-100 font-bold' : 'text-slate-500 font-medium'}`}>
+                        ({count})
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
