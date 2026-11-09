@@ -1139,20 +1139,20 @@ export function buildSpecSheetHtml({
           </tr>
         ` : ''}
 
-        <!-- 2. Exterior Features Table -->
-        ${categorizedSpecs['Exterior'] && categorizedSpecs['Exterior'].length > 0 ? `
-          <tr>
-            <td>
-              ${renderFeaturesTwoCol('Exterior Features', categorizedSpecs['Exterior'])}
-            </td>
-          </tr>
-        ` : ''}
-
         <!-- 3. Interior Features Table -->
         ${categorizedSpecs['Interior'] && categorizedSpecs['Interior'].length > 0 ? `
           <tr>
             <td>
               ${renderFeaturesTwoCol('Interior Features', categorizedSpecs['Interior'])}
+            </td>
+          </tr>
+        ` : ''}
+
+            <!-- 2. Exterior Features Table -->
+        ${categorizedSpecs['Exterior'] && categorizedSpecs['Exterior'].length > 0 ? `
+          <tr>
+            <td>
+              ${renderFeaturesTwoCol('Exterior Features', categorizedSpecs['Exterior'])}
             </td>
           </tr>
         ` : ''}
