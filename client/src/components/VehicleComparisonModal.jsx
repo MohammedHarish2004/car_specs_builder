@@ -23,6 +23,7 @@ import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext';
 
 const OPTION_TYPES = ['Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A'];
+const FILTER_OPTION_TYPES = ['All', 'Exterior', 'Interior', 'Safety', 'Audio', 'Technical', 'N/A', 'Unassigned'];
 
 // Distinct badge styling for each compared vehicle (Car 1 to Car 4)
 const VEHICLE_THEMES = [
@@ -67,6 +68,7 @@ export default function VehicleComparisonModal({
   // Filters inside modal
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'same' | 'different' | 'highlighted'
+  const [typeFilter, setTypeFilter] = useState('All');
   const [syncDictionary, setSyncDictionary] = useState(true);
   const [isFullView, setIsFullView] = useState(false); // Full view / maximize modal toggle
 
@@ -250,8 +252,11 @@ export default function VehicleComparisonModal({
         (v) => !items.some((i) => String(i.vehicle_model_id) === String(v.id))
       );
 
-      // Single option_type for the option_code (first non-empty or 'N/A')
-      const commonType = items[0]?.option_type || 'N/A';
+      // Common option_type for the option_code across compared vehicles
+      const commonType =
+        items.find((i) => i.option_type && i.option_type !== 'N/A' && i.option_type !== 'Unassigned')?.option_type ||
+        items[0]?.option_type ||
+        'N/A';
       const isAnyHighlighted = items.some((i) => i.is_highlighted);
 
       groups.push({
@@ -275,7 +280,28 @@ export default function VehicleComparisonModal({
   const diffCount = groupedMatrix.filter((g) => !g.isSame).length;
   const highlightedCount = groupedMatrix.filter((g) => g.isAnyHighlighted).length;
 
-  // Filtered matrix based on search text and active tab
+  // Option Type counts
+  const getTypeCount = (t) => {
+    let base = groupedMatrix;
+    if (activeTab === 'same') base = base.filter((g) => g.isSame);
+    else if (activeTab === 'different') base = base.filter((g) => !g.isSame);
+    else if (activeTab === 'highlighted') base = base.filter((g) => g.isAnyHighlighted);
+
+    if (t === 'All') return base.length;
+    if (t === 'Unassigned') {
+      return base.filter(
+        (g) => !g.commonType || g.commonType === 'N/A' || g.commonType === 'Unassigned' || g.commonType.trim() === ''
+      ).length;
+    }
+    if (t === 'N/A') {
+      return base.filter(
+        (g) => !g.commonType || g.commonType === 'N/A' || g.commonType.trim() === ''
+      ).length;
+    }
+    return base.filter((g) => g.commonType === t).length;
+  };
+
+  // Filtered matrix based on search text, active tab, and typeFilter
   const filteredMatrix = useMemo(() => {
     let result = groupedMatrix;
 
@@ -285,6 +311,20 @@ export default function VehicleComparisonModal({
       result = result.filter((g) => !g.isSame);
     } else if (activeTab === 'highlighted') {
       result = result.filter((g) => g.isAnyHighlighted);
+    }
+
+    if (typeFilter && typeFilter !== 'All') {
+      if (typeFilter === 'Unassigned') {
+        result = result.filter(
+          (g) => !g.commonType || g.commonType === 'N/A' || g.commonType === 'Unassigned' || g.commonType.trim() === ''
+        );
+      } else if (typeFilter === 'N/A') {
+        result = result.filter(
+          (g) => !g.commonType || g.commonType === 'N/A' || g.commonType.trim() === ''
+        );
+      } else {
+        result = result.filter((g) => g.commonType === typeFilter);
+      }
     }
 
     if (search.trim()) {
@@ -301,7 +341,7 @@ export default function VehicleComparisonModal({
     }
 
     return result;
-  }, [groupedMatrix, activeTab, search]);
+  }, [groupedMatrix, activeTab, typeFilter, search]);
 
   // Handlers for updating in-memory matrix (NO auto-save, manual save only)
 
@@ -554,77 +594,114 @@ export default function VehicleComparisonModal({
             </div>
 
             {/* 3. Filter Controls & Search Bar */}
-            <div className="px-4 py-1.5 bg-slate-100/80 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
-              {/* Filter Tabs */}
-              <div className="flex items-center gap-1 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('all')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
-                    activeTab === 'all'
-                      ? 'bg-slate-900 text-white dark:bg-emerald-600 shadow-md'
-                      : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700/60 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  <Layers size={12} />
-                  <span>All ({totalCount})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('same')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
-                    activeTab === 'same'
-                      ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/30'
-                      : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50 dark:border-emerald-500/40'
-                  }`}
-                >
-                  <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
-                  <span>Identical ({sameCount})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('different')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
-                    activeTab === 'different'
-                      ? 'bg-rose-600 text-white shadow-md shadow-rose-900/30'
-                      : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50 dark:border-rose-500/40'
-                  }`}
-                >
-                  <AlertTriangle size={12} className="text-rose-600 dark:text-rose-400" />
-                  <span>Variations ({diffCount})</span>
-                </button>
-
-                {highlightedCount > 0 && (
+            <div className="px-4 py-2 bg-slate-100/80 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-2 shrink-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                {/* Filter Tabs */}
+                <div className="flex items-center gap-1 flex-wrap">
                   <button
                     type="button"
-                    onClick={() => setActiveTab('highlighted')}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
-                      activeTab === 'highlighted'
-                        ? 'bg-amber-600 text-white shadow-md shadow-amber-900/30'
-                        : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 dark:border-amber-500/40'
+                    onClick={() => setActiveTab('all')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                      activeTab === 'all'
+                        ? 'bg-slate-900 text-white dark:bg-emerald-600 shadow-md'
+                        : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700/60 dark:hover:bg-slate-700'
                     }`}
                   >
-                    <Sparkles size={12} className="text-amber-600 dark:text-amber-400" />
-                    <span>Highlighted ({highlightedCount})</span>
+                    <Layers size={12} />
+                    <span>All ({totalCount})</span>
                   </button>
-                )}
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('same')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                      activeTab === 'same'
+                        ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/30'
+                        : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50 dark:border-emerald-500/40'
+                    }`}
+                  >
+                    <CheckCircle2 size={12} className="text-emerald-600 dark:text-emerald-400" />
+                    <span>Identical ({sameCount})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('different')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                      activeTab === 'different'
+                        ? 'bg-rose-600 text-white shadow-md shadow-rose-900/30'
+                        : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-300 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50 dark:border-rose-500/40'
+                    }`}
+                  >
+                    <AlertTriangle size={12} className="text-rose-600 dark:text-rose-400" />
+                    <span>Variations ({diffCount})</span>
+                  </button>
+
+                  {highlightedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('highlighted')}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 cursor-pointer ${
+                        activeTab === 'highlighted'
+                          ? 'bg-amber-600 text-white shadow-md shadow-amber-900/30'
+                          : 'bg-amber-50 text-amber-800 hover:bg-amber-100 border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 dark:border-amber-500/40'
+                      }`}
+                    >
+                      <Sparkles size={12} className="text-amber-600 dark:text-amber-400" />
+                      <span>Highlighted ({highlightedCount})</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Search Box */}
+                <div className="relative w-full sm:w-64">
+                  <Search
+                    size={13}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400"
+                  />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Filter Code, Value, Description..."
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700/80 focus:border-emerald-500 rounded-lg pl-8 pr-2.5 py-0.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition-colors h-7"
+                  />
+                </div>
               </div>
 
-              {/* Search Box */}
-              <div className="relative w-full sm:w-64">
-                <Search
-                  size={13}
-                  className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-400"
-                />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Filter Code, Value, Description..."
-                  className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700/80 focus:border-emerald-500 rounded-lg pl-8 pr-2.5 py-0.5 text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none transition-colors h-7"
-                />
+              {/* Option Type Filter Pills Bar (Common Option Type across compared vehicles) */}
+              <div className="flex items-center gap-2 overflow-x-auto pt-1.5 border-t border-slate-200/80 dark:border-slate-800/80">
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider shrink-0 flex items-center gap-1">
+                  <Tag size={11} className="text-emerald-500 dark:text-emerald-400" />
+                  <span>Option Type:</span>
+                </span>
+                <div className="flex items-center rounded-xl bg-slate-950 p-1 border border-slate-800 text-[11px] overflow-x-auto">
+                  {FILTER_OPTION_TYPES.map((t) => {
+                    const count = getTypeCount(t);
+                    const isSelected = typeFilter === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTypeFilter(t)}
+                        className={`px-3 py-1 rounded-lg font-semibold transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-600 text-white font-bold shadow-sm'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <span>{t}</span>
+                        <span
+                          className={`text-[10px] font-mono ${
+                            isSelected ? 'text-emerald-100 font-bold' : 'text-slate-500 font-medium'
+                          }`}
+                        >
+                          ({count})
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
