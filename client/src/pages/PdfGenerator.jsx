@@ -805,13 +805,13 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                   <span className="text-[10px] text-teal-300 uppercase tracking-wider block font-semibold">Technical</span>
                   <span className="text-base font-bold text-teal-400 font-mono">{specStats.technical || 0}</span>
                 </div>
-                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
-                  <span className="text-[10px] text-blue-300 uppercase tracking-wider block font-semibold">Exterior</span>
-                  <span className="text-base font-bold text-blue-400 font-mono">{specStats.exterior || 0}</span>
-                </div>
                 <div className="p-3 rounded-xl bg-purple-500/10 border border-purple-500/20">
                   <span className="text-[10px] text-purple-300 uppercase tracking-wider block font-semibold">Interior</span>
                   <span className="text-base font-bold text-purple-400 font-mono">{specStats.interior || 0}</span>
+                </div>
+                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20">
+                  <span className="text-[10px] text-blue-300 uppercase tracking-wider block font-semibold">Exterior</span>
+                  <span className="text-base font-bold text-blue-400 font-mono">{specStats.exterior || 0}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20">
                   <span className="text-[10px] text-rose-300 uppercase tracking-wider block font-semibold">Safety</span>

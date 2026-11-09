@@ -251,8 +251,8 @@ export async function generateVehicleSpecPdf({
     ORDER BY 
       CASE option_type
         WHEN 'Technical' THEN 1
-        WHEN 'Exterior' THEN 2
-        WHEN 'Interior' THEN 3
+        WHEN 'Interior' THEN 2
+        WHEN 'Exterior' THEN 3
         WHEN 'Safety' THEN 4
         WHEN 'Audio' THEN 5
         ELSE 6
@@ -262,7 +262,7 @@ export async function generateVehicleSpecPdf({
 
   // Group specs by option_type - only official categories
   const categorizedSpecs = {};
-  const categoryOrder = ['Technical', 'Exterior', 'Interior', 'Safety', 'Audio'];
+  const categoryOrder = ['Technical', 'Interior', 'Exterior', 'Safety', 'Audio'];
 
   categoryOrder.forEach(cat => {
     categorizedSpecs[cat] = [];
@@ -1139,7 +1139,7 @@ export function buildSpecSheetHtml({
           </tr>
         ` : ''}
 
-        <!-- 3. Interior Features Table -->
+        <!-- 2. Interior Features Table -->
         ${categorizedSpecs['Interior'] && categorizedSpecs['Interior'].length > 0 ? `
           <tr>
             <td>
@@ -1148,7 +1148,7 @@ export function buildSpecSheetHtml({
           </tr>
         ` : ''}
 
-            <!-- 2. Exterior Features Table -->
+        <!-- 3. Exterior Features Table -->
         ${categorizedSpecs['Exterior'] && categorizedSpecs['Exterior'].length > 0 ? `
           <tr>
             <td>
