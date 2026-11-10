@@ -119,69 +119,69 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
   const [dockPos, setDockPos] = useState(null); // { left: number, top: number } | null
   const [isDraggingDock, setIsDraggingDock] = useState(false);
   const [isDockMinimized, setIsDockMinimized] = useState(false);
-  const dragStartRef = React.useRef({ mouseX: 0, mouseY: 0, dockLeft: 0, dockTop: 0, width: 400, height: 60 });
+  const dragRef = React.useRef({
+    isDragging: false,
+    startX: 0,
+    startY: 0,
+    dockLeft: 0,
+    dockTop: 0,
+    width: 620,
+    height: 100,
+  });
 
-  const handleDragStart = (e) => {
+  const handlePointerDown = (e) => {
     // Ignore drags initiated on interactive elements
     if (e.target && e.target.closest('button, input, textarea, a, select')) return;
-    if (e.type === 'mousedown' && e.button !== 0) return; // Only primary mouse button
-    setIsDraggingDock(true);
-    const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
-    const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
+    if (e.button !== 0) return; // Only primary mouse button
 
     const dockElem = document.getElementById('comparison-floating-dock');
     const rect = dockElem ? dockElem.getBoundingClientRect() : { left: 100, top: 100, width: 620, height: 100 };
 
-    dragStartRef.current = {
-      mouseX: clientX,
-      mouseY: clientY,
+    dragRef.current = {
+      isDragging: true,
+      startX: e.clientX,
+      startY: e.clientY,
       dockLeft: rect.left,
       dockTop: rect.top,
       width: rect.width || 620,
       height: rect.height || 100,
     };
+
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch (err) {}
+
+    setIsDraggingDock(true);
+    e.preventDefault();
   };
 
-  React.useEffect(() => {
-    const handleMouseMove = (e) => {
-      if (!isDraggingDock) return;
-      const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
-      const clientY = e.clientY ?? (e.touches && e.touches[0]?.clientY) ?? 0;
+  const handlePointerMove = (e) => {
+    if (!dragRef.current.isDragging) return;
 
-      const deltaX = clientX - dragStartRef.current.mouseX;
-      const deltaY = clientY - dragStartRef.current.mouseY;
+    const deltaX = e.clientX - dragRef.current.startX;
+    const deltaY = e.clientY - dragRef.current.startY;
 
-      const dockW = dragStartRef.current.width || 620;
-      const dockH = dragStartRef.current.height || 100;
+    const dockW = dragRef.current.width || 620;
+    const dockH = dragRef.current.height || 100;
 
-      const maxLeft = Math.max(10, window.innerWidth - dockW - 10);
-      const maxTop = Math.max(70, window.innerHeight - dockH - 10);
+    const maxLeft = Math.max(10, window.innerWidth - dockW - 10);
+    const maxTop = Math.max(70, window.innerHeight - dockH - 10);
 
-      const newLeft = Math.max(10, Math.min(maxLeft, dragStartRef.current.dockLeft + deltaX));
-      const newTop = Math.max(70, Math.min(maxTop, dragStartRef.current.dockTop + deltaY));
+    const newLeft = Math.max(10, Math.min(maxLeft, dragRef.current.dockLeft + deltaX));
+    const newTop = Math.max(70, Math.min(maxTop, dragRef.current.dockTop + deltaY));
 
-      setDockPos({ left: newLeft, top: newTop });
-    };
+    setDockPos({ left: newLeft, top: newTop });
+  };
 
-    const handleMouseUp = () => {
-      if (isDraggingDock) {
-        setIsDraggingDock(false);
-      }
-    };
-
-    if (isDraggingDock) {
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleMouseUp);
-      window.addEventListener('touchmove', handleMouseMove);
-      window.addEventListener('touchend', handleMouseUp);
+  const handlePointerUp = (e) => {
+    if (dragRef.current.isDragging) {
+      dragRef.current.isDragging = false;
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch (err) {}
+      setIsDraggingDock(false);
     }
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-      window.removeEventListener('touchmove', handleMouseMove);
-      window.removeEventListener('touchend', handleMouseUp);
-    };
-  }, [isDraggingDock]);
+  };
 
   const toggleDockCorner = () => {
     setDockPos(null); // Reset manual coordinates
@@ -940,11 +940,11 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
         : (firstCar?.katashiki || '').trim();
       const targetMY = firstCar?.model_year ? String(firstCar.model_year).trim() : '';
 
-      const matching = displayVehicles.filter((v) => {
-        const bm = v.katashiki && v.katashiki.includes('-')
-          ? v.katashiki.split('-')[0].trim()
-          : (v.katashiki || '').trim();
-        const my = v.model_year ? String(v.model_year).trim() : '';
+      const matching = displayVehicles.filter((veh) => {
+        const bm = veh.katashiki && veh.katashiki.includes('-')
+          ? veh.katashiki.split('-')[0].trim()
+          : (veh.katashiki || '').trim();
+        const my = veh.model_year ? String(veh.model_year).trim() : '';
         const matchBase = activeBaseModel ? bm === activeBaseModel : bm === targetBase;
         const matchYear = activeModelYear ? my === activeModelYear : my === targetMY;
         return matchBase && matchYear;
@@ -954,10 +954,10 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
       const newCache = { ...selectedCarsCache };
       const idsToAdd = [];
-      for (const v of matching) {
-        newCache[v.id] = v;
-        if (!selectedVehicleIds.includes(v.id)) {
-          idsToAdd.push(v.id);
+      for (const car of matching) {
+        newCache[car.id] = car;
+        if (!selectedVehicleIds.includes(car.id)) {
+          idsToAdd.push(car.id);
         }
       }
 
@@ -1404,22 +1404,16 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
 
                       {/* Model No (Katashiki) */}
                       <td
-                        className="py-3 px-4 font-mono whitespace-nowrap"
+                        className="py-3 px-4 font-mono whitespace-nowrap select-all"
                         onCopy={(e) => {
-                          const selection = window.getSelection()?.toString();
-                          if (selection) {
-                            e.clipboardData.setData('text/plain', selection.replace(/[\r\n]+/g, ''));
-                            e.preventDefault();
-                          }
+                          e.clipboardData.setData('text/plain', (v.katashiki || '').trim());
+                          e.preventDefault();
                         }}
                       >
                         <div className="font-bold text-white text-xs inline-flex items-center gap-1.5 group/kat">
-                          <span className="inline whitespace-nowrap">
+                          <span className="inline-flex items-center whitespace-nowrap select-all font-mono">
                             {v.katashiki && v.katashiki.includes('-') ? (
-                              <>
-                                <span className="text-emerald-400 font-bold">{v.katashiki.split('-')[0]}</span>
-                                <span className="text-slate-300">-{v.katashiki.split('-').slice(1).join('-')}</span>
-                              </>
+                              <><span className="text-emerald-400 font-bold">{v.katashiki.split('-')[0]}</span><span className="text-slate-300">-{v.katashiki.split('-').slice(1).join('-')}</span></>
                             ) : (
                               v.katashiki || '-'
                             )}
@@ -1429,12 +1423,12 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                             onClick={(e) => {
                               e.stopPropagation();
                               if (v.katashiki) {
-                                navigator.clipboard.writeText(v.katashiki);
+                                navigator.clipboard.writeText(v.katashiki.trim());
                                 if (showToast) {
                                   showToast({
                                     type: 'success',
                                     title: 'Copied',
-                                    message: `Copied "${v.katashiki}" to clipboard`,
+                                    message: `Copied "${v.katashiki.trim()}" to clipboard`,
                                   });
                                 }
                               }
@@ -1991,28 +1985,30 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
       {selectedVehicleIds.length > 0 && (
         <div
           id="comparison-floating-dock"
-            style={
-              dockPos
-                ? { left: `${dockPos.left}px`, top: `${dockPos.top}px`, position: 'fixed', transform: 'none' }
-                : undefined
-            }
-            className={`${
-              dockPos
-                ? 'fixed z-[9900]'
-                : dockCorner === 'top'
-                ? 'fixed top-20 right-6 z-[9900]'
-                : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9900]'
-            } bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-3 sm:p-3.5 shadow-2xl shadow-black/90 flex flex-col gap-2.5 animate-in slide-in-from-bottom-3 transition-shadow w-[94vw] sm:w-auto sm:min-w-[620px] sm:max-w-[780px] box-border select-none ${
-              isDraggingDock ? 'ring-2 ring-emerald-500 shadow-emerald-950/80 cursor-grabbing' : ''
-            }`}
+          style={
+            dockPos
+              ? { left: `${dockPos.left}px`, top: `${dockPos.top}px`, position: 'fixed', transform: 'none' }
+              : undefined
+          }
+          className={`${
+            dockPos
+              ? 'fixed z-[9900]'
+              : dockCorner === 'top'
+              ? 'fixed top-20 right-6 z-[9900]'
+              : 'fixed bottom-6 left-1/2 -translate-x-1/2 z-[9900]'
+          } bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-3 sm:p-3.5 shadow-2xl shadow-black/90 flex flex-col gap-2.5 animate-in slide-in-from-bottom-3 transition-shadow w-[94vw] sm:w-max max-w-[96vw] min-w-[320px] sm:min-w-[660px] box-border select-none ${
+            isDraggingDock ? 'ring-2 ring-emerald-500 shadow-emerald-950/80 cursor-grabbing' : ''
+          }`}
+        >
+          {/* 1. Header Row (Draggable area via pointer capture) */}
+          <div
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            className="flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing pb-1.5 border-b border-slate-800/80 select-none touch-none"
+            title="Click and drag anywhere on this header to move dock"
           >
-            {/* 1. Header Row (Draggable area) */}
-            <div
-              onMouseDown={handleDragStart}
-              onTouchStart={handleDragStart}
-              className="flex items-center justify-between gap-3 cursor-grab active:cursor-grabbing pb-1.5 border-b border-slate-800/80 select-none touch-none"
-              title="Click and drag anywhere on this header to move dock"
-            >
               <div className="flex items-center gap-2 min-w-0">
                 <div className="p-1 text-slate-400 hover:text-white shrink-0 rounded hover:bg-slate-800 transition-colors">
                   <GripVertical size={16} />
@@ -2133,12 +2129,12 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
               </button>
 
               {/* Right: Export Excel + Compare & Batch Edit */}
-              <div className="flex items-center gap-2 shrink-0 ml-auto">
+              <div className="flex items-center gap-2 shrink-0 ml-auto flex-wrap sm:flex-nowrap">
                 <button
                   type="button"
                   onClick={() => handleExportExcel()}
                   disabled={exportingExcel || selectedVehicleIds.length === 0}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shrink-0 whitespace-nowrap bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/50 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shrink-0 whitespace-nowrap bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-950/50 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
                   title={`Export matrix Excel for all ${selectedVehicleIds.length} selected vehicles (infinite limit)`}
                 >
                   <FileSpreadsheet size={13} className={exportingExcel ? 'animate-spin' : ''} />
@@ -2149,7 +2145,7 @@ export default function VehicleModels({ onSelectVehicle, showToast, isFullScreen
                   type="button"
                   disabled={selectedVehicleIds.length < 2}
                   onClick={handleOpenComparison}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shrink-0 whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shrink-0 whitespace-nowrap ${
                     selectedVehicleIds.length >= 2
                       ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-emerald-950/50 ring-2 ring-emerald-500/50 animate-pulse cursor-pointer'
                       : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'

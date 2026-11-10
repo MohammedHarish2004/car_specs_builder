@@ -9,21 +9,7 @@
 
 export function syncDictionaryAndSpecifications(db) {
   return db.transaction(() => {
-    // 1. Gather map of known option_code -> most recently updated non-N/A option_type in dictionary
-    const knownCategories = db.prepare(`
-      SELECT option_code, option_type 
-      FROM specification_dictionary 
-      WHERE option_type != 'N/A' AND option_type IS NOT NULL AND option_type != ''
-      ORDER BY updated_at ASC
-    `).all();
-    const categoryMap = new Map();
-    for (const r of knownCategories) {
-      if (r.option_code) {
-        categoryMap.set(r.option_code.trim().toUpperCase(), r.option_type);
-      }
-    }
-
-    // 2. Insert missing pairs from model_specifications into specification_dictionary
+    // 1. Insert missing pairs from model_specifications into specification_dictionary strictly by (option_code, option_value)
     const insertMissingStmt = db.prepare(`
       INSERT OR IGNORE INTO specification_dictionary 
         (option_code, option_value, customer_description, option_type, is_highlighted, updated_at)
@@ -45,22 +31,16 @@ export function syncDictionaryAndSpecifications(db) {
       const val = String(item.option_value || '').trim();
       if (!code || !val) continue;
 
-      let type = item.option_type && item.option_type !== 'N/A' 
-        ? item.option_type 
-        : (categoryMap.get(code) || 'N/A');
-
+      const type = item.option_type && item.option_type !== 'N/A' ? item.option_type : 'N/A';
       const desc = item.customer_description && item.customer_description.trim()
         ? item.customer_description.trim().toUpperCase()
         : `${code} - ${val}`.toUpperCase();
 
       const res = insertMissingStmt.run(code, val, desc, type);
       if (res.changes > 0) newDictEntries++;
-      if (type !== 'N/A' && !categoryMap.has(code)) {
-        categoryMap.set(code, type);
-      }
     }
 
-    // 3. Also check technical_data for any pairs not yet in dictionary
+    // 2. Also check technical_data for any pairs not yet in dictionary
     const missingFromTech = db.prepare(`
       SELECT DISTINCT t.option_code, t.option_value
       FROM technical_data t
@@ -75,39 +55,12 @@ export function syncDictionaryAndSpecifications(db) {
       const val = String(item.option_value || '').trim();
       if (!code || !val) continue;
 
-      const type = categoryMap.get(code) || 'N/A';
       const desc = `${code} - ${val}`.toUpperCase();
-      const res = insertMissingStmt.run(code, val, desc, type);
+      const res = insertMissingStmt.run(code, val, desc, 'N/A');
       if (res.changes > 0) newDictEntries++;
     }
 
-    // 4. Cascade categories across dictionary rules by option_code
-    db.prepare(`
-      UPDATE specification_dictionary
-      SET 
-        option_type = (
-          SELECT d2.option_type 
-          FROM specification_dictionary d2 
-          WHERE d2.option_code = specification_dictionary.option_code 
-            AND d2.option_type != 'N/A' 
-            AND d2.option_type IS NOT NULL 
-            AND d2.option_type != ''
-          ORDER BY d2.updated_at DESC 
-          LIMIT 1
-        ),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
-        AND EXISTS (
-          SELECT 1 
-          FROM specification_dictionary d2 
-          WHERE d2.option_code = specification_dictionary.option_code 
-            AND d2.option_type != 'N/A' 
-            AND d2.option_type IS NOT NULL
-            AND d2.option_type != ''
-        )
-    `).run();
-
-    // 5. Update model_specifications with exact matches (option_code + option_value)
+    // 3. Update model_specifications across all vehicles with STRICT exact match on BOTH (option_code AND option_value)
     const exactRes = db.prepare(`
       UPDATE model_specifications
       SET 
@@ -126,57 +79,32 @@ export function syncDictionaryAndSpecifications(db) {
         source = 'dictionary',
         updated_at = CURRENT_TIMESTAMP
       WHERE EXISTS (
-        SELECT 1 
-        FROM specification_dictionary d
-        WHERE d.option_code = model_specifications.option_code 
-          AND d.option_value = model_specifications.option_value
-      )
-    `).run();
-
-    // 6. Fallback for any model_specifications with option_type = 'N/A' or NULL:
-    // inherit category from specification_dictionary by option_code
-    const fallbackRes = db.prepare(`
-      UPDATE model_specifications
-      SET 
-        option_type = (
-          SELECT d.option_type 
-          FROM specification_dictionary d
-          WHERE d.option_code = model_specifications.option_code 
-            AND d.option_type != 'N/A' 
-            AND d.option_type IS NOT NULL
-            AND d.option_type != ''
-          ORDER BY d.updated_at DESC
-          LIMIT 1
-        ),
-        source = 'dictionary',
-        updated_at = CURRENT_TIMESTAMP
-      WHERE (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
-        AND EXISTS (
           SELECT 1 
           FROM specification_dictionary d
           WHERE d.option_code = model_specifications.option_code 
-            AND d.option_type != 'N/A' 
-            AND d.option_type IS NOT NULL
-            AND d.option_type != ''
+            AND d.option_value = model_specifications.option_value
         )
     `).run();
 
     return {
       newDictEntries,
       exactUpdated: exactRes.changes,
-      fallbackUpdated: fallbackRes.changes,
-      totalUpdated: exactRes.changes + fallbackRes.changes
+      fallbackUpdated: 0,
+      totalUpdated: exactRes.changes
     };
   })();
 }
 
 /**
  * Synchronize specifications for a specific vehicle against specification_dictionary.
+ * Strictly matches by BOTH option_code AND option_value.
+ * Preserves any manual edits (source == 'manual').
  */
 export function syncVehicleSpecifications(db, vehicleId) {
   if (!vehicleId) return;
 
-  // 1. Exact match on option_code + option_value
+  // Strict exact match on BOTH option_code AND option_value
+  // NEVER overwrite records marked as manual
   db.prepare(`
     UPDATE model_specifications
     SET 
@@ -195,46 +123,17 @@ export function syncVehicleSpecifications(db, vehicleId) {
       source = 'dictionary',
       updated_at = CURRENT_TIMESTAMP
     WHERE vehicle_model_id = ? 
-      AND (source != 'manual' OR option_type = 'N/A' OR option_type IS NULL OR option_type = '')
       AND EXISTS (
         SELECT 1 FROM specification_dictionary d
         WHERE d.option_code = model_specifications.option_code 
           AND d.option_value = model_specifications.option_value
       )
   `).run(vehicleId);
-
-  // 2. Category fallback by option_code if option_type is still 'N/A'
-  db.prepare(`
-    UPDATE model_specifications
-    SET 
-      option_type = (
-        SELECT d.option_type 
-        FROM specification_dictionary d
-        WHERE d.option_code = model_specifications.option_code 
-          AND d.option_type != 'N/A' 
-          AND d.option_type IS NOT NULL
-          AND d.option_type != ''
-        ORDER BY d.updated_at DESC
-        LIMIT 1
-      ),
-      source = 'dictionary',
-      updated_at = CURRENT_TIMESTAMP
-    WHERE vehicle_model_id = ?
-      AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
-      AND EXISTS (
-        SELECT 1 
-        FROM specification_dictionary d
-        WHERE d.option_code = model_specifications.option_code 
-          AND d.option_type != 'N/A' 
-          AND d.option_type IS NOT NULL
-          AND d.option_type != ''
-      )
-  `).run(vehicleId);
 }
 
 /**
  * Ensures a vehicle has all its technical_data records populated into model_specifications.
- * Matches existing specification_dictionary entries where available.
+ * Matches existing specification_dictionary entries where available by BOTH option_code AND option_value.
  */
 export function ensureVehicleSpecsPopulated(db, vehicleId) {
   const existingCount = db.prepare('SELECT COUNT(*) as count FROM model_specifications WHERE vehicle_model_id = ?').get(vehicleId).count;
@@ -248,13 +147,6 @@ export function ensureVehicleSpecsPopulated(db, vehicleId) {
       SELECT customer_description, option_type 
       FROM specification_dictionary 
       WHERE option_code = ? AND option_value = ?
-    `);
-
-    const findCodeCategory = db.prepare(`
-      SELECT option_type 
-      FROM specification_dictionary 
-      WHERE option_code = ? AND option_type != 'N/A' AND option_type IS NOT NULL AND option_type != ''
-      ORDER BY updated_at DESC LIMIT 1
     `);
 
     const insertSpec = db.prepare(`
@@ -274,11 +166,7 @@ export function ensureVehicleSpecsPopulated(db, vehicleId) {
         const dictMatch = findDict.get(t.option_code, t.option_value);
         let rawDesc = dictMatch?.customer_description || `${t.option_code} - ${t.option_value}`;
         const desc = String(rawDesc).trim().toUpperCase();
-        let type = dictMatch?.option_type;
-        if (!type || type === 'N/A') {
-          const fallback = findCodeCategory.get(t.option_code);
-          type = fallback?.option_type || 'N/A';
-        }
+        const type = dictMatch?.option_type || 'N/A';
         const src = dictMatch ? 'dictionary' : 'auto-generated';
         insertSpec.run(vehicleId, t.option_code, t.option_value, desc, type, src);
         insertDict.run(t.option_code, t.option_value, desc, type);

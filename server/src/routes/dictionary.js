@@ -140,6 +140,59 @@ router.post('/', requireWrite, (req, res) => {
   }
 });
 
+// 3.5 Bulk update multiple dictionary rules
+router.put('/bulk-update', requireWrite, (req, res) => {
+  try {
+    const db = getDatabase();
+    const { updates } = req.body;
+
+    if (!Array.isArray(updates) || updates.length === 0) {
+      return res.status(400).json({ success: false, error: 'Updates must be a non-empty array.' });
+    }
+
+    const updateStmt = db.prepare(`
+      UPDATE specification_dictionary
+      SET customer_description = ?, option_type = ?, is_highlighted = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+
+    const selectStmt = db.prepare('SELECT * FROM specification_dictionary WHERE id = ?');
+
+    const updateTx = db.transaction(() => {
+      let updatedCount = 0;
+      for (const item of updates) {
+        if (!item.id) continue;
+        const existing = selectStmt.get(item.id);
+        if (!existing) continue;
+
+        const custDesc = item.customer_description !== undefined
+          ? String(item.customer_description).trim().toUpperCase()
+          : existing.customer_description.toUpperCase();
+        const optType = item.option_type !== undefined ? item.option_type : existing.option_type;
+        const highlighted = item.is_highlighted !== undefined ? (item.is_highlighted ? 1 : 0) : (existing.is_highlighted || 0);
+
+        const info = updateStmt.run(custDesc, optType, highlighted, item.id);
+        if (info.changes > 0) updatedCount++;
+      }
+      return updatedCount;
+    });
+
+    const count = updateTx();
+
+    if (req.emitChange) {
+      req.emitChange('dictionary', 'update', { bulk: true, count });
+    }
+
+    res.json({
+      success: true,
+      updatedCount: count,
+      message: `Successfully saved ${count} dictionary rule(s).`
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // 4. Update an existing dictionary rule by ID
 router.put('/:id', requireWrite, (req, res) => {
   try {

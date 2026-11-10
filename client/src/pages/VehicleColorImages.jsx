@@ -339,11 +339,11 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
   // Move image position
   const handleMoveImage = async (index, direction) => {
     if (!activeColor || !activeColor.images) return;
-    const images = activeColor.images;
+    const currentImages = activeColor.images;
     const targetIndex = index + direction;
-    if (targetIndex < 0 || targetIndex >= images.length) return;
+    if (targetIndex < 0 || targetIndex >= currentImages.length) return;
 
-    const newImages = [...images];
+    const newImages = [...currentImages];
     const [moved] = newImages.splice(index, 1);
     newImages.splice(targetIndex, 0, moved);
 
@@ -378,19 +378,19 @@ export default function VehicleColorImages({ selectedVehicle, showToast, onNavig
       return;
     }
 
-    const images = [...activeColor.images];
-    const [moved] = images.splice(sourceIndex, 1);
-    images.splice(targetIndex, 0, moved);
+    const currentImages = [...activeColor.images];
+    const [moved] = currentImages.splice(sourceIndex, 1);
+    currentImages.splice(targetIndex, 0, moved);
 
     // Optimistic UI update
     setColors((prev) =>
-      prev.map((c) => (c.id === activeColor.id ? { ...c, images } : c))
+      prev.map((c) => (c.id === activeColor.id ? { ...c, images: currentImages } : c))
     );
 
     // Persist new ordering to database
     try {
       setReordering(true);
-      const orders = images.map((img, idx) => ({ id: img.id, display_order: idx }));
+      const orders = currentImages.map((img, idx) => ({ id: img.id, display_order: idx }));
       await api.reorderColorImages(activeColor.id, orders);
       if (showToast) {
         showToast({

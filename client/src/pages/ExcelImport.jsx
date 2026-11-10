@@ -499,11 +499,8 @@ export default function ExcelImport({ onNavigate, showToast, onImportSuccess, is
                         )}
                         {col.sfx && (
                           <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold">
-                            SFX: {col.sfx}
+                            SFX No.: {col.sfx}
                           </span>
-                        )}
-                        {col.sfxName && (
-                          <span className="text-[10px] text-slate-400">({col.sfxName})</span>
                         )}
                       </div>
                     </th>

@@ -84,6 +84,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
   const [stats, setStats] = useState({ total: 0, exterior: 0, interior: 0, safety: 0, audio: 0, technical: 0, na: 0 });
   const [loading, setLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [savingAll, setSavingAll] = useState(false);
 
   // Pagination state (Backend-powered)
   const [currentPage, setCurrentPage] = useState(1);
@@ -180,6 +181,10 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
   const validCurrentPage = Math.min(Math.max(1, currentPage), totalPages);
   const startIndex = isAllRows ? 0 : (validCurrentPage - 1) * effectivePageSize;
   const endIndex = isAllRows ? totalDictionaryItems : Math.min(startIndex + items.length, totalDictionaryItems);
+
+  // Unsaved changes tracking for Save All Changes
+  const dirtyItems = items.filter(i => i._isDirty);
+  const hasUnsavedChanges = dirtyItems.length > 0;
 
   // Selection toggle handlers (Page-scoped and All)
   const isAllCurrentPageSelected = items.length > 0 && items.every(i => selectedIds.has(i.id));
@@ -282,20 +287,19 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     inputRefs.current = [];
   }, [validCurrentPage, pageSize]);
 
-  // Global Ctrl+S shortcut to save active dirty item
+  // Global Ctrl+S shortcut to save all dirty items
   useEffect(() => {
     const handleGlobalKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
         e.preventDefault();
-        const activeItem = items[activeItemIndex];
-        if (activeItem?._isDirty) {
-          handleSaveItem(activeItem);
+        if (hasUnsavedChanges && !savingAll) {
+          handleSaveAll();
         }
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [items, activeItemIndex]);
+  }, [hasUnsavedChanges, savingAll, items]);
 
   // Bulk Delete Selected items
   const handleBulkDelete = async () => {
@@ -380,33 +384,56 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     }));
   };
 
-  // Save single item
-  const handleSaveItem = async (item) => {
-    if (!item) return;
+  // Save all changed items at once
+  const handleSaveAll = async () => {
+    const dirty = items.filter(i => i._isDirty);
+    if (dirty.length === 0) return;
+
     try {
-      const res = await api.updateDictionaryItem(item.id, {
-        customer_description: item.customer_description,
-        option_type: item.option_type
-      });
-      if (res.success) {
-        setItems(prev => prev.map(i => i.id === item.id ? { ...i, _isDirty: false } : i));
-        setOriginalItems(prev => prev.map(o => o.id === item.id ? { ...o, customer_description: item.customer_description, option_type: item.option_type } : o));
-        if (showToast) {
-          showToast({
-            type: 'success',
-            title: 'Rule Updated',
-            message: `Updated rule for ${item.option_code} - ${item.option_value}`
-          });
+      setSavingAll(true);
+
+      // Save all modified rules concurrently using individual update calls
+      await Promise.all(
+        dirty.map(item =>
+          api.updateDictionaryItem(item.id, {
+            customer_description: item.customer_description,
+            option_type: item.option_type
+          })
+        )
+      );
+
+      const savedIds = new Set(dirty.map(d => d.id));
+      setItems(prev => prev.map(i => savedIds.has(i.id) ? { ...i, _isDirty: false } : i));
+      setOriginalItems(prev => prev.map(o => {
+        const updated = dirty.find(d => d.id === o.id);
+        return updated ? { ...o, customer_description: updated.customer_description, option_type: updated.option_type } : o;
+      }));
+
+      // Refresh dictionary stats to reflect newly saved categories in the top pills
+      try {
+        const statsRes = await api.getDictionary({ limit: 1 });
+        if (statsRes?.stats) {
+          setStats(statsRes.stats);
         }
+      } catch (e) { }
+
+      if (showToast) {
+        showToast({
+          type: 'success',
+          title: 'All Changes Saved',
+          message: `Successfully saved ${dirty.length} dictionary rule(s).`
+        });
       }
     } catch (err) {
       if (showToast) {
         showToast({
           type: 'error',
-          title: 'Update Failed',
-          message: err.message
+          title: 'Save Failed',
+          message: err.message || 'Could not save dictionary rules'
         });
       }
+    } finally {
+      setSavingAll(false);
     }
   };
 
@@ -441,7 +468,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
 
   // Sync all dictionary descriptions to vehicle specifications
   const handleSyncToVehicles = async () => {
-    if (!window.confirm('Sync dictionary rules to ALL vehicle specifications in the database? This updates matching Option Code + Value across all vehicles with their dictionary description and type, and automatically categorizes options by code.')) {
+    if (!window.confirm('Sync dictionary rules to ALL vehicle specifications in the database? This updates matching Option Code + Option Value pairs across all vehicles with their dictionary description and option type.')) {
       return;
     }
     try {
@@ -543,6 +570,35 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {canEdit && (
+              <button
+                type="button"
+                onClick={handleSaveAll}
+                disabled={savingAll || !hasUnsavedChanges}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  hasUnsavedChanges
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/40 ring-2 ring-emerald-500/40 animate-pulse'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700'
+                }`}
+                title={hasUnsavedChanges ? `Save ${dirtyItems.length} unsaved dictionary rule changes (Ctrl+S)` : 'No unsaved changes'}
+              >
+                {savingAll ? (
+                  <>
+                    <RefreshCw size={13} className="animate-spin text-white" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save size={13} />
+                    <span>Save All Changes</span>
+                    {hasUnsavedChanges && (
+                      <span className="w-2 h-2 rounded-full bg-white animate-ping ml-0.5" />
+                    )}
+                  </>
+                )}
+              </button>
+            )}
+
             {canEdit && (
               <button
                 onClick={() => setShowAddModal(true)}
@@ -840,16 +896,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                       </td>
                     <td className="py-2.5 px-3 text-center shrink-0">
                       <div className="flex items-center justify-center gap-1.5">
-                        {canEdit && item._isDirty && (
-                          <button
-                            onClick={() => handleSaveItem(item)}
-                            title="Save Changes"
-                            className="p-1.5 text-white bg-purple-600 hover:bg-purple-500 rounded-lg transition-colors shadow-sm cursor-pointer"
-                          >
-                            <Save size={13} />
-                          </button>
-                        )}
-                        {canDelete && (
+                        {canDelete ? (
                           <button
                             onClick={() => handleDeleteItem(item.id, item.option_code, item.option_value)}
                             title="Delete Rule"
@@ -857,8 +904,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                           >
                             <Trash2 size={13} />
                           </button>
-                        )}
-                        {!canEdit && !canDelete && (
+                        ) : (
                           <span className="text-slate-600 text-xs">—</span>
                         )}
                       </div>

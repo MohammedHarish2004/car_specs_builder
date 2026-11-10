@@ -138,7 +138,18 @@ router.post('/save', requireWrite, (req, res) => {
       return res.status(404).json({ success: false, error: 'Vehicle not found.' });
     }
 
-    const updateSpecStmt = db.prepare(`
+    const updateByIdStmt = db.prepare(`
+      UPDATE model_specifications
+      SET 
+        customer_description = ?,
+        option_type = ?,
+        is_highlighted = ?,
+        source = 'manual',
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = ? AND vehicle_model_id = ?
+    `);
+
+    const insertOrUpdateSpecStmt = db.prepare(`
       INSERT INTO model_specifications 
         (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)
@@ -169,8 +180,7 @@ router.post('/save', requireWrite, (req, res) => {
         updated_at = CURRENT_TIMESTAMP
       WHERE option_code = ? 
         AND option_value = ? 
-        AND vehicle_model_id != ? 
-        AND (source != 'manual' OR option_type = 'N/A' OR option_type IS NULL)
+        AND vehicle_model_id != ?
     `);
 
     const transaction = db.transaction(() => {
@@ -183,10 +193,17 @@ router.post('/save', requireWrite, (req, res) => {
 
         if (!optionCode || !optionValue) continue;
 
-        // 1. Update this vehicle's specification (marked as manual, with its own highlight)
-        updateSpecStmt.run(vehicleId, optionCode, optionValue, customerDesc, optionType, highlighted);
+        // 1. Update this vehicle's specification by Primary Key if ID is present; otherwise by (vehicle, code, value)
+        if (spec.id) {
+          const res = updateByIdStmt.run(customerDesc, optionType, highlighted, spec.id, vehicleId);
+          if (res.changes === 0) {
+            insertOrUpdateSpecStmt.run(vehicleId, optionCode, optionValue, customerDesc, optionType, highlighted);
+          }
+        } else {
+          insertOrUpdateSpecStmt.run(vehicleId, optionCode, optionValue, customerDesc, optionType, highlighted);
+        }
 
-        // 2. Sync to reusable dictionary by (option_code + option_value) without touching highlights
+        // 2. Sync to reusable dictionary strictly by (option_code + option_value)
         if (syncDictionary) {
           upsertDictStmt.run(
             optionCode,
@@ -195,7 +212,7 @@ router.post('/save', requireWrite, (req, res) => {
             optionType
           );
 
-          // 3. Immediately propagate description & type to all other vehicles sharing this option
+          // 3. Propagate strictly matching (option_code + option_value) to other vehicles where source != 'manual'
           propagateOtherVehiclesStmt.run(
             customerDesc,
             optionType,
@@ -203,21 +220,6 @@ router.post('/save', requireWrite, (req, res) => {
             optionValue,
             vehicleId
           );
-
-          // 4. If optionType is set to a category, cascade that category across dictionary and vehicles
-          if (optionType && optionType !== 'N/A') {
-            db.prepare(`
-              UPDATE specification_dictionary
-              SET option_type = ?, updated_at = CURRENT_TIMESTAMP
-              WHERE option_code = ? AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
-            `).run(optionType, optionCode);
-
-            db.prepare(`
-              UPDATE model_specifications
-              SET option_type = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
-              WHERE option_code = ? AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
-            `).run(optionType, optionCode);
-          }
         }
       }
     });
@@ -254,14 +256,14 @@ router.put('/:id', requireWrite, (req, res) => {
     const highlighted = is_highlighted !== undefined ? (is_highlighted ? 1 : 0) : (spec.is_highlighted || 0);
 
     db.transaction(() => {
-      // 1. Update this vehicle's specification
+      // 1. Update this vehicle's specification by Primary Key
       db.prepare(`
         UPDATE model_specifications
         SET customer_description = ?, option_type = ?, is_highlighted = ?, source = 'manual', updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(desc, type, highlighted, id);
 
-      // 2. Sync to reusable specification_dictionary by option_code + option_value (without touching highlights)
+      // 2. Sync to reusable specification_dictionary strictly by (option_code + option_value)
       if (syncDictionary) {
         db.prepare(`
           INSERT INTO specification_dictionary
@@ -273,27 +275,12 @@ router.put('/:id', requireWrite, (req, res) => {
             updated_at = CURRENT_TIMESTAMP
         `).run(spec.option_code, spec.option_value, desc, type);
 
-        // 3. Propagate description and type to other vehicles (leaving their vehicle-specific highlights alone)
+        // 3. Propagate strictly matching (option_code + option_value) to other vehicles
         db.prepare(`
           UPDATE model_specifications
           SET customer_description = ?, option_type = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
-          WHERE option_code = ? AND option_value = ? AND vehicle_model_id != ? AND (source != 'manual' OR option_type = 'N/A' OR option_type IS NULL)
+          WHERE option_code = ? AND option_value = ? AND vehicle_model_id != ?
         `).run(desc, type, spec.option_code, spec.option_value, spec.vehicle_model_id);
-
-        // 4. Cascade category if set
-        if (type && type !== 'N/A') {
-          db.prepare(`
-            UPDATE specification_dictionary
-            SET option_type = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE option_code = ? AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
-          `).run(type, spec.option_code);
-
-          db.prepare(`
-            UPDATE model_specifications
-            SET option_type = ?, source = 'dictionary', updated_at = CURRENT_TIMESTAMP
-            WHERE option_code = ? AND (option_type = 'N/A' OR option_type IS NULL OR option_type = '')
-          `).run(type, spec.option_code);
-        }
       }
     })();
 
@@ -307,6 +294,75 @@ router.put('/:id', requireWrite, (req, res) => {
       success: true,
       message: `Updated specification and synced to dictionary.`,
       item: updated
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3c. Add a new specification option to a vehicle directly
+router.post('/add', requireWrite, (req, res) => {
+  try {
+    const db = getDatabase();
+    const { vehicleId, option_code, option_value, customer_description, option_type = 'N/A', is_highlighted = 0, syncDictionary = true } = req.body;
+
+    if (!vehicleId || !option_code || !option_value) {
+      return res.status(400).json({ success: false, error: 'Vehicle ID, Option Code, and Option Value are required.' });
+    }
+
+    const optCode = String(option_code).trim().toUpperCase();
+    const optVal = String(option_value).trim();
+    const desc = customer_description && String(customer_description).trim()
+      ? String(customer_description).trim().toUpperCase()
+      : `${optCode} - ${optVal}`.toUpperCase();
+    const type = option_type || 'N/A';
+    const highlighted = is_highlighted ? 1 : 0;
+
+    const stmt = db.prepare(`
+      INSERT INTO model_specifications 
+        (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)
+      ON CONFLICT(vehicle_model_id, option_code, option_value) DO UPDATE SET
+        customer_description = excluded.customer_description,
+        option_type = excluded.option_type,
+        is_highlighted = excluded.is_highlighted,
+        source = 'manual',
+        updated_at = CURRENT_TIMESTAMP
+    `);
+
+    stmt.run(vehicleId, optCode, optVal, desc, type, highlighted);
+
+    // Also insert or ignore into technical_data to maintain model consistency
+    db.prepare(`
+      INSERT OR IGNORE INTO technical_data (vehicle_model_id, option_code, option_value)
+      VALUES (?, ?, ?)
+    `).run(vehicleId, optCode, optVal);
+
+    if (syncDictionary) {
+      db.prepare(`
+        INSERT INTO specification_dictionary
+          (option_code, option_value, customer_description, option_type, updated_at)
+        VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(option_code, option_value) DO UPDATE SET
+          customer_description = excluded.customer_description,
+          option_type = excluded.option_type,
+          updated_at = CURRENT_TIMESTAMP
+      `).run(optCode, optVal, desc, type);
+    }
+
+    const saved = db.prepare(`
+      SELECT * FROM model_specifications 
+      WHERE vehicle_model_id = ? AND option_code = ? AND option_value = ?
+    `).get(vehicleId, optCode, optVal);
+
+    if (req.emitChange) {
+      req.emitChange('specifications', 'create', { vehicleId, item: saved });
+    }
+
+    res.json({
+      success: true,
+      message: `Option ${optCode} - ${optVal} saved to vehicle and dictionary.`,
+      item: saved
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -550,7 +606,7 @@ router.post('/compare/save', requireWrite, (req, res) => {
     transaction();
 
     if (req.emitChange) {
-      req.emitChange('specifications', 'update', { vehicleId, count: specifications.length });
+      req.emitChange('specifications', 'update', { count: updates.length });
     }
 
     res.json({

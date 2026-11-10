@@ -235,6 +235,9 @@ export default function ModelSpecMaster({
         setSelectedYear(found.model_year);
       }
     }
+    if (vehicleId) {
+      fetchDetails(vehicleId);
+    }
   };
 
   const handleVehicleSelect = (vehicleId) => {
@@ -444,8 +447,7 @@ export default function ModelSpecMaster({
       });
 
       if (res.success) {
-        setOriginalSpecs(specifications.map((s) => ({ ...s })));
-        setSpecifications(specifications.map((s) => ({ ...s })));
+        await fetchDetails(vehicle.id);
         if (showToast) {
           showToast({
             type: 'success',

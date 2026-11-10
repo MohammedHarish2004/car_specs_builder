@@ -675,29 +675,21 @@ export default function VehicleComparisonModal({
                   <Tag size={11} className="text-emerald-500 dark:text-emerald-400" />
                   <span>Option Type:</span>
                 </span>
-                <div className="flex items-center rounded-xl bg-slate-950 p-1 border border-slate-800 text-[11px] overflow-x-auto">
+                <div className="inline-flex items-center rounded-xl bg-slate-950 p-1 border border-slate-800 text-[11px] overflow-x-auto">
                   {FILTER_OPTION_TYPES.map((t) => {
-                    const count = getTypeCount(t);
                     const isSelected = typeFilter === t;
                     return (
                       <button
                         key={t}
                         type="button"
                         onClick={() => setTypeFilter(t)}
-                        className={`px-3 py-1 rounded-lg font-semibold transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+                        className={`px-3 py-1 rounded-lg font-semibold transition-all whitespace-nowrap flex items-center gap-1 cursor-pointer ${
                           isSelected
                             ? 'bg-emerald-600 text-white font-bold shadow-sm'
                             : 'text-slate-400 hover:text-white'
                         }`}
                       >
                         <span>{t}</span>
-                        <span
-                          className={`text-[10px] font-mono ${
-                            isSelected ? 'text-emerald-100 font-bold' : 'text-slate-500 font-medium'
-                          }`}
-                        >
-                          ({count})
-                        </span>
                       </button>
                     );
                   })}
@@ -760,16 +752,16 @@ export default function VehicleComparisonModal({
                             {vg.option_value}
                           </span>
                           {(vg.equippedVehicleIds || []).map((vId, chipIdx) => {
-                            const vIdx = vehicles.findIndex((v) => String(v.id) === String(vId));
-                            const v = vIdx >= 0 ? vehicles[vIdx] : null;
+                            const vIdx = vehicles.findIndex((veh) => String(veh.id) === String(vId));
+                            const carItem = vIdx >= 0 ? vehicles[vIdx] : null;
                             const theme = getVehicleTheme(vIdx >= 0 ? vIdx : chipIdx);
-                            const label = getVehicleChipLabel(v, vIdx >= 0 ? vIdx : chipIdx);
+                            const label = getVehicleChipLabel(carItem, vIdx >= 0 ? vIdx : chipIdx);
 
                             return (
                               <span
                                 key={vId || chipIdx}
                                 className={`inline-flex items-center gap-1 px-1.5 py-0 rounded text-[9px] font-bold border ${theme.badge} leading-tight`}
-                                title={`${theme.name}: ${v?.katashiki || 'Vehicle'} (SFX: ${v?.sfx || '-'}, MY: ${v?.model_year || '-'})`}
+                                title={`${theme.name}: ${carItem?.katashiki || 'Vehicle'} (SFX: ${carItem?.sfx || '-'}, MY: ${carItem?.model_year || '-'})`}
                               >
                                 <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
                                 <span>{label}</span>
@@ -920,16 +912,16 @@ export default function VehicleComparisonModal({
                                 {vg.option_value}
                               </span>
                               {(vg.equippedVehicleIds || []).map((vId, chipIdx) => {
-                                const vIdx = vehicles.findIndex((v) => String(v.id) === String(vId));
-                                const v = vIdx >= 0 ? vehicles[vIdx] : null;
+                                const vIdx = vehicles.findIndex((veh) => String(veh.id) === String(vId));
+                                const carItem = vIdx >= 0 ? vehicles[vIdx] : null;
                                 const theme = getVehicleTheme(vIdx >= 0 ? vIdx : chipIdx);
-                                const label = getVehicleChipLabel(v, vIdx >= 0 ? vIdx : chipIdx);
+                                const label = getVehicleChipLabel(carItem, vIdx >= 0 ? vIdx : chipIdx);
 
                                 return (
                                   <span
                                     key={vId || chipIdx}
                                     className={`inline-flex items-center gap-1 px-1.5 py-0 rounded text-[9px] font-bold border ${theme.badge} leading-tight`}
-                                    title={`${theme.name}: ${v?.katashiki || 'Vehicle'} (SFX: ${v?.sfx || '-'}, MY: ${v?.model_year || '-'})`}
+                                    title={`${theme.name}: ${carItem?.katashiki || 'Vehicle'} (SFX: ${carItem?.sfx || '-'}, MY: ${carItem?.model_year || '-'})`}
                                   >
                                     <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
                                     <span>{label}</span>

@@ -175,6 +175,10 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify(data),
   }),
+  updateDictionaryBulk: (updates) => apiRequest('/dictionary/bulk-update', {
+    method: 'PUT',
+    body: JSON.stringify({ updates }),
+  }),
   deleteDictionaryItem: (id) => apiRequest(`/dictionary/${id}`, {
     method: 'DELETE',
   }),

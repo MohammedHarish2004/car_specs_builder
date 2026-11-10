@@ -870,7 +870,7 @@ export class ExcelService {
     // Final column: ''
     aoa1.push(['Model', ...vehicles.flatMap(v => [v.car_name || '', '']), '']);
     aoa1.push(['Katashiki', ...vehicles.flatMap(v => [v.katashiki || '', '']), '']);
-    aoa1.push(['SFX Order', ...vehicles.flatMap(v => [v.sfx || '', '']), '']);
+    aoa1.push(['SFX No', ...vehicles.flatMap(v => [v.sfx || '', '']), '']);
     aoa1.push(['Model Year', ...vehicles.flatMap(v => [v.model_year ? String(v.model_year) : '', '']), '']);
     aoa1.push(['Material No', ...vehicles.flatMap(v => [v.material_no || '', '']), '']);
 
@@ -900,7 +900,7 @@ export class ExcelService {
 
     aoa2.push(['Model', ...vehicles.map(v => v.car_name || ''), '']);
     aoa2.push(['Katashiki', ...vehicles.map(v => v.katashiki || ''), '']);
-    aoa2.push(['SFX Order', ...vehicles.map(v => v.sfx || ''), '']);
+    aoa2.push(['SFX No', ...vehicles.map(v => v.sfx || ''), '']);
     aoa2.push(['Model Year', ...vehicles.map(v => v.model_year ? String(v.model_year) : ''), '']);
     aoa2.push(['Material No', ...vehicles.map(v => v.material_no || ''), '']);
 
