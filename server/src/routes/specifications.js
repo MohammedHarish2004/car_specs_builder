@@ -332,10 +332,10 @@ router.post('/add', requireWrite, (req, res) => {
 
     stmt.run(vehicleId, optCode, optVal, desc, type, highlighted);
 
-    // Also insert or ignore into technical_data to maintain model consistency
+    // Also insert or ignore into technical_data marked as MANUAL to distinguish from Excel BATCH imports
     db.prepare(`
-      INSERT OR IGNORE INTO technical_data (vehicle_model_id, option_code, option_value)
-      VALUES (?, ?, ?)
+      INSERT OR IGNORE INTO technical_data (vehicle_model_id, option_code, option_value, import_batch_id)
+      VALUES (?, ?, ?, 'MANUAL')
     `).run(vehicleId, optCode, optVal);
 
     if (syncDictionary) {
@@ -363,6 +363,159 @@ router.post('/add', requireWrite, (req, res) => {
       success: true,
       message: `Option ${optCode} - ${optVal} saved to vehicle and dictionary.`,
       item: saved
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3d. List all unique manually added options saved across vehicles
+router.get('/manual-options', (req, res) => {
+  try {
+    const db = getDatabase();
+    const rows = db.prepare(`
+      SELECT
+        m.option_code,
+        m.option_value,
+        m.customer_description,
+        m.option_type,
+        m.is_highlighted,
+        m.updated_at,
+        v.car_name,
+        v.katashiki,
+        v.model_year
+      FROM model_specifications m
+      JOIN technical_data t
+        ON t.vehicle_model_id = m.vehicle_model_id
+       AND t.option_code = m.option_code
+       AND t.option_value = m.option_value
+      LEFT JOIN vehicle_models v
+        ON v.id = m.vehicle_model_id
+      WHERE t.import_batch_id IS NULL OR t.import_batch_id = 'MANUAL'
+      ORDER BY m.updated_at DESC, m.id DESC
+    `).all();
+
+    const uniqueMap = new Map();
+    for (const row of rows) {
+      const code = String(row.option_code || '').trim().toUpperCase();
+      const val = String(row.option_value || '').trim();
+      if (!code || !val) continue;
+      const key = `${code}:::${val}`;
+
+      const carLabel = row.car_name || row.katashiki || '';
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, {
+          key,
+          option_code: code,
+          option_value: val,
+          customer_description: String(row.customer_description || `${code} - ${val}`).trim().toUpperCase(),
+          option_type: row.option_type || 'N/A',
+          is_highlighted: row.is_highlighted ? 1 : 0,
+          updated_at: row.updated_at,
+          source_cars: carLabel ? [carLabel] : [],
+        });
+      } else if (carLabel) {
+        const entry = uniqueMap.get(key);
+        if (!entry.source_cars.includes(carLabel)) {
+          entry.source_cars.push(carLabel);
+        }
+      }
+    }
+
+    const items = Array.from(uniqueMap.values()).sort((a, b) =>
+      a.option_code.localeCompare(b.option_code) || a.option_value.localeCompare(b.option_value)
+    );
+
+    res.json({ success: true, items });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 3e. Apply selected manual options to a target vehicle
+router.post('/apply-manual', requireWrite, (req, res) => {
+  try {
+    const db = getDatabase();
+    const { vehicleId, options, syncDictionary = false } = req.body;
+
+    if (!vehicleId) {
+      return res.status(400).json({ success: false, error: 'Vehicle ID is required.' });
+    }
+    if (!Array.isArray(options) || options.length === 0) {
+      return res.status(400).json({ success: false, error: 'Please select at least one manual option to apply.' });
+    }
+
+    const vehicle = db.prepare('SELECT * FROM vehicle_models WHERE id = ?').get(vehicleId);
+    if (!vehicle) {
+      return res.status(404).json({ success: false, error: 'Vehicle not found.' });
+    }
+
+    const upsertSpecStmt = db.prepare(`
+      INSERT INTO model_specifications 
+        (vehicle_model_id, option_code, option_value, customer_description, option_type, is_highlighted, source, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'manual', CURRENT_TIMESTAMP)
+      ON CONFLICT(vehicle_model_id, option_code, option_value) DO UPDATE SET
+        customer_description = excluded.customer_description,
+        option_type = excluded.option_type,
+        is_highlighted = excluded.is_highlighted,
+        source = 'manual',
+        updated_at = CURRENT_TIMESTAMP
+    `);
+
+    const insertTechStmt = db.prepare(`
+      INSERT OR IGNORE INTO technical_data (vehicle_model_id, option_code, option_value, import_batch_id)
+      VALUES (?, ?, ?, 'MANUAL')
+    `);
+
+    const upsertDictStmt = db.prepare(`
+      INSERT INTO specification_dictionary
+        (option_code, option_value, customer_description, option_type, updated_at)
+      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(option_code, option_value) DO UPDATE SET
+        customer_description = excluded.customer_description,
+        option_type = excluded.option_type,
+        updated_at = CURRENT_TIMESTAMP
+    `);
+
+    const selectSpecStmt = db.prepare(`
+      SELECT * FROM model_specifications 
+      WHERE vehicle_model_id = ? AND option_code = ? AND option_value = ?
+    `);
+
+    const savedItems = [];
+    db.transaction(() => {
+      for (const opt of options) {
+        const optCode = String(opt.option_code || '').trim().toUpperCase();
+        const optVal = String(opt.option_value || '').trim();
+        if (!optCode || !optVal) continue;
+
+        const desc = opt.customer_description && String(opt.customer_description).trim()
+          ? String(opt.customer_description).trim().toUpperCase()
+          : `${optCode} - ${optVal}`.toUpperCase();
+        const type = opt.option_type || 'N/A';
+        const highlighted = opt.is_highlighted ? 1 : 0;
+
+        upsertSpecStmt.run(vehicleId, optCode, optVal, desc, type, highlighted);
+        insertTechStmt.run(vehicleId, optCode, optVal);
+
+        if (syncDictionary) {
+          upsertDictStmt.run(optCode, optVal, desc, type);
+        }
+
+        const saved = selectSpecStmt.get(vehicleId, optCode, optVal);
+        if (saved) savedItems.push(saved);
+      }
+    })();
+
+    if (req.emitChange) {
+      req.emitChange('specifications', 'create', { vehicleId, count: savedItems.length });
+    }
+
+    res.json({
+      success: true,
+      appliedCount: savedItems.length,
+      items: savedItems,
+      message: `Applied ${savedItems.length} manual option(s) to ${vehicle.car_name || vehicle.katashiki}.`,
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

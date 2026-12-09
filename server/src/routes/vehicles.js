@@ -204,6 +204,37 @@ router.get('/:id', (req, res) => {
   }
 });
 
+// Shared check ensuring non-empty Material Codes are strictly unique across vehicles
+function findDuplicateMaterialVehicle(db, materialNo, excludeVehicleId = null) {
+  const trimmed = String(materialNo || '').trim();
+  if (!trimmed) return null;
+
+  if (excludeVehicleId !== null && excludeVehicleId !== undefined) {
+    return db.prepare(`
+      SELECT id, model_year, katashiki, sfx, material_no, car_name
+      FROM vehicle_models
+      WHERE UPPER(TRIM(material_no)) = UPPER(?) AND id != ?
+      LIMIT 1
+    `).get(trimmed, excludeVehicleId);
+  }
+
+  return db.prepare(`
+    SELECT id, model_year, katashiki, sfx, material_no, car_name
+    FROM vehicle_models
+    WHERE UPPER(TRIM(material_no)) = UPPER(?)
+    LIMIT 1
+  `).get(trimmed);
+}
+
+function formatDuplicateMaterialError(materialNo, dupVehicle) {
+  const vehicleLabel = [
+    dupVehicle.katashiki || dupVehicle.car_name || `ID ${dupVehicle.id}`,
+    dupVehicle.sfx ? `[${dupVehicle.sfx}]` : '',
+    dupVehicle.model_year ? `(Year ${dupVehicle.model_year})` : '',
+  ].filter(Boolean).join(' ');
+  return `Material Code "${materialNo}" is already assigned to another vehicle (${vehicleLabel}). Duplicate Material Codes are not allowed.`;
+}
+
 // PUT update vehicle metadata
 router.put('/:id', requireWrite, (req, res) => {
   try {
@@ -212,6 +243,17 @@ router.put('/:id', requireWrite, (req, res) => {
 
     if (!model_year || !katashiki) {
       return res.status(400).json({ success: false, error: 'Model Year and Katashiki (Model) are required.' });
+    }
+
+    const trimmedMaterial = material_no !== undefined ? String(material_no).trim() : '';
+    if (trimmedMaterial) {
+      const dup = findDuplicateMaterialVehicle(db, trimmedMaterial, req.params.id);
+      if (dup) {
+        return res.status(409).json({
+          success: false,
+          error: formatDuplicateMaterialError(trimmedMaterial, dup),
+        });
+      }
     }
 
     const updateStmt = db.prepare(`
@@ -231,19 +273,22 @@ router.put('/:id', requireWrite, (req, res) => {
       model_year,
       katashiki,
       sfx !== undefined ? String(sfx).trim() : '',
-      material_no !== undefined ? String(material_no).trim() : '',
+      trimmedMaterial,
       car_name !== undefined ? car_name : null,
       car_description !== undefined ? car_description : null,
       req.params.id
     );
 
     if (req.emitChange) {
-      req.emitChange('vehicles', 'update', { id: req.params.id, model_year, katashiki, sfx, material_no, car_name, car_description });
+      req.emitChange('vehicles', 'update', { id: req.params.id, model_year, katashiki, sfx, material_no: trimmedMaterial, car_name, car_description });
     }
 
     res.json({ success: true, message: 'Vehicle updated successfully' });
   } catch (err) {
     if (err.message.includes('UNIQUE constraint failed')) {
+      if (err.message.includes('material_no')) {
+        return res.status(409).json({ success: false, error: 'This Material Code is already assigned to another vehicle. Duplicate Material Codes are not allowed.' });
+      }
       return res.status(409).json({ success: false, error: 'A vehicle with this exact variant combination (Year + Katashiki + SFX) already exists.' });
     }
     res.status(500).json({ success: false, error: err.message });
@@ -255,6 +300,17 @@ router.patch('/:id/car-details', requireWrite, (req, res) => {
   try {
     const db = getDatabase();
     const { car_name, car_description, sfx, material_no } = req.body;
+
+    const trimmedMaterial = material_no !== undefined ? String(material_no).trim() : null;
+    if (trimmedMaterial) {
+      const dup = findDuplicateMaterialVehicle(db, trimmedMaterial, req.params.id);
+      if (dup) {
+        return res.status(409).json({
+          success: false,
+          error: formatDuplicateMaterialError(trimmedMaterial, dup),
+        });
+      }
+    }
 
     db.prepare(`
       UPDATE vehicle_models
@@ -269,7 +325,7 @@ router.patch('/:id/car-details', requireWrite, (req, res) => {
       car_name !== undefined ? car_name : null,
       car_description !== undefined ? car_description : null,
       sfx !== undefined ? String(sfx).trim() : null,
-      material_no !== undefined ? String(material_no).trim() : null,
+      trimmedMaterial,
       req.params.id
     );
 
@@ -281,6 +337,9 @@ router.patch('/:id/car-details', requireWrite, (req, res) => {
 
     res.json({ success: true, message: 'Car details saved successfully', vehicle: updated });
   } catch (err) {
+    if (err.message.includes('UNIQUE constraint failed') && err.message.includes('material_no')) {
+      return res.status(409).json({ success: false, error: 'This Material Code is already assigned to another vehicle. Duplicate Material Codes are not allowed.' });
+    }
     res.status(500).json({ success: false, error: err.message });
   }
 });

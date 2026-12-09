@@ -17,7 +17,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
-  ChevronsRight
+  ChevronsRight,
+  Copy
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -99,6 +100,11 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
   // Keyboard navigation & active row
   const [activeItemIndex, setActiveItemIndex] = useState(0);
   const inputRefs = useRef([]);
+
+  // Single Delete Confirmation State (requires typing/pasting Option Code)
+  const [deletingItem, setDeletingItem] = useState(null);
+  const [deleteConfirmInput, setDeleteConfirmInput] = useState('');
+  const [deletingSingle, setDeletingSingle] = useState(false);
 
   // Multi-select & Bulk Delete State
   const [selectedIds, setSelectedIds] = useState(new Set());
@@ -437,21 +443,41 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
     }
   };
 
-  // Delete single item
-  const handleDeleteItem = async (id, code, val) => {
-    if (!window.confirm(`Are you sure you want to delete the dictionary rule for "${code} - ${val}"?`)) {
-      return;
-    }
+  // Open single-rule delete warning modal
+  const handleDeleteItem = (item) => {
+    if (!item) return;
+    setDeletingItem(item);
+    setDeleteConfirmInput('');
+  };
+
+  // Confirm single-rule delete after exact Option Code match
+  const handleConfirmDeleteItem = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!deletingItem) return;
+    const expectedCode = String(deletingItem.option_code || '').trim();
+    if (deleteConfirmInput.trim() !== expectedCode) return;
+
     try {
-      const res = await api.deleteDictionaryItem(id);
+      setDeletingSingle(true);
+      const res = await api.deleteDictionaryItem(deletingItem.id);
       if (res.success) {
-        setItems(prev => prev.filter(i => i.id !== id));
-        setOriginalItems(prev => prev.filter(i => i.id !== id));
+        const deletedCode = deletingItem.option_code;
+        const deletedVal = deletingItem.option_value;
+        setItems(prev => prev.filter(i => i.id !== deletingItem.id));
+        setOriginalItems(prev => prev.filter(i => i.id !== deletingItem.id));
+        setSelectedIds(prev => {
+          const next = new Set(prev);
+          next.delete(deletingItem.id);
+          return next;
+        });
+        setDeletingItem(null);
+        setDeleteConfirmInput('');
+        loadDictionary();
         if (showToast) {
           showToast({
             type: 'success',
             title: 'Rule Deleted',
-            message: `Deleted rule for ${code} - ${val}`
+            message: `Deleted rule for ${deletedCode} - ${deletedVal}`
           });
         }
       }
@@ -463,6 +489,8 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
           message: err.message
         });
       }
+    } finally {
+      setDeletingSingle(false);
     }
   };
 
@@ -898,7 +926,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
                       <div className="flex items-center justify-center gap-1.5">
                         {canDelete ? (
                           <button
-                            onClick={() => handleDeleteItem(item.id, item.option_code, item.option_value)}
+                            onClick={() => handleDeleteItem(item)}
                             title="Delete Rule"
                             className="p-1.5 text-slate-400 hover:text-red-400 rounded-lg hover:bg-red-500/10 transition-colors cursor-pointer"
                           >
@@ -1181,6 +1209,114 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
         document.body
       )}
 
+      {/* Single Rule Delete Confirmation Modal (Warning + Type/Paste Option Code) */}
+      {canDelete && deletingItem && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const expectedCode = String(deletingItem.option_code || '').trim();
+          const isExactMatch = deleteConfirmInput.trim() === expectedCode;
+          return (
+            <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+              <form
+                onSubmit={handleConfirmDeleteItem}
+                className="bg-white dark:bg-slate-900 max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-rose-200 dark:border-rose-500/40 space-y-4 animate-in zoom-in-95"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+                    <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 flex items-center justify-center shrink-0">
+                      <AlertCircle size={20} className="text-rose-600 dark:text-rose-400" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">Delete Dictionary Rule</h3>
+                      <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">Shared Across All Vehicles</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeletingItem(null);
+                      setDeleteConfirmInput('');
+                    }}
+                    disabled={deletingSingle}
+                    className="text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="text-xs text-rose-900 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl p-3.5 leading-relaxed font-medium">
+                  <strong>Warning:</strong> This rule applies across <strong>all matching vehicles</strong> in the database. Are you sure you want to permanently delete it?
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Option Code to Confirm
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                          navigator.clipboard.writeText(expectedCode).catch(() => {});
+                        }
+                      }}
+                      className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1 cursor-pointer"
+                      title="Copy Option Code"
+                    >
+                      <Copy size={11} />
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                  <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400 select-all break-words">
+                    {expectedCode}
+                  </div>
+                  <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 break-words">
+                    Value: {deletingItem.option_value}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                    Type or paste <span className="font-mono text-rose-600 dark:text-rose-400 select-all">{expectedCode}</span> to confirm deletion:
+                  </label>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={deleteConfirmInput}
+                    onChange={(e) => setDeleteConfirmInput(e.target.value)}
+                    placeholder={expectedCode}
+                    className="w-full bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 focus:border-rose-500 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-white font-mono focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeletingItem(null);
+                      setDeleteConfirmInput('');
+                    }}
+                    disabled={deletingSingle}
+                    className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={deletingSingle || !isExactMatch}
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 !text-white text-xs font-bold transition-all shadow-md shadow-rose-900/30 flex items-center gap-1.5 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                    style={{ color: '#ffffff' }}
+                  >
+                    <Trash2 size={13} className={deletingSingle ? 'animate-spin' : ''} style={{ color: '#ffffff' }} />
+                    <span style={{ color: '#ffffff' }}>{deletingSingle ? 'Deleting...' : 'Delete Rule'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          );
+        })(),
+        document.body
+      )}
+
       {/* Bulk Delete Selected Modal */}
       {canDelete && showBulkDeleteModal && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
@@ -1196,7 +1332,7 @@ export default function SpecDictionary({ showToast, isFullScreen = false }) {
             </div>
 
             <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-              Are you sure you want to permanently delete <strong className="text-rose-600 dark:text-rose-400 font-bold">{selectedIds.size}</strong> selected dictionary rule{selectedIds.size > 1 ? 's' : ''}? This action cannot be undone.
+              <strong>Warning:</strong> These rules apply across <strong>all matching vehicles</strong>. Are you sure you want to permanently delete <strong className="text-rose-600 dark:text-rose-400 font-bold">{selectedIds.size}</strong> selected dictionary rule{selectedIds.size > 1 ? 's' : ''}? This action cannot be undone.
             </p>
 
             <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-200 dark:border-slate-800">

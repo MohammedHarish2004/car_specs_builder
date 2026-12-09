@@ -550,6 +550,13 @@ export class ExcelService {
       WHERE id = ? AND (material_no IS NULL OR material_no = '')
     `);
 
+    const findDuplicateMaterialStmt = db.prepare(`
+      SELECT id, model_year, katashiki, sfx, material_no
+      FROM vehicle_models
+      WHERE UPPER(TRIM(material_no)) = UPPER(?) AND id != ?
+      LIMIT 1
+    `);
+
     const insertTechnicalDataStmt = db.prepare(`
       INSERT OR IGNORE INTO technical_data (vehicle_model_id, option_code, option_value, import_batch_id)
       VALUES (?, ?, ?, ?)
@@ -591,16 +598,32 @@ export class ExcelService {
             if (carName && (!existing.car_name || existing.car_name.trim() === '')) {
               updateVehicleCarNameStmt.run(carName, vehicleId);
             }
-            if (materialNo && (!existing.material_no || existing.material_no.trim() === '')) {
-              updateVehicleMaterialNoStmt.run(materialNo, vehicleId);
+            const cleanMaterialNo = (materialNo || '').trim();
+            if (cleanMaterialNo && (!existing.material_no || existing.material_no.trim() === '')) {
+              const dupMat = findDuplicateMaterialStmt.get(cleanMaterialNo, vehicleId);
+              if (dupMat) {
+                throw new Error(
+                  `Duplicate Material Code "${cleanMaterialNo}" in Excel import (already assigned to ${dupMat.katashiki || 'vehicle'}${dupMat.sfx ? ` [${dupMat.sfx}]` : ''}, Year ${dupMat.model_year}). Each vehicle must have a unique Material Code.`
+                );
+              }
+              updateVehicleMaterialNoStmt.run(cleanMaterialNo, vehicleId);
             }
           } else {
+            const cleanMaterialNo = (materialNo || '').trim();
+            if (cleanMaterialNo) {
+              const dupMat = findDuplicateMaterialStmt.get(cleanMaterialNo, -1);
+              if (dupMat) {
+                throw new Error(
+                  `Duplicate Material Code "${cleanMaterialNo}" in Excel import (already assigned to ${dupMat.katashiki || 'vehicle'}${dupMat.sfx ? ` [${dupMat.sfx}]` : ''}, Year ${dupMat.model_year}). Each vehicle must have a unique Material Code.`
+                );
+              }
+            }
             const insertResult = insertVehicleStmt.run(
               modelYear,
               katashiki || null,
               cleanSfx,
               carName || null,
-              materialNo || ''
+              cleanMaterialNo
             );
             vehicleId = insertResult.lastInsertRowid;
           }

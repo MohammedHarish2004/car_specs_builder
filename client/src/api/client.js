@@ -148,6 +148,19 @@ export const api = {
       body: JSON.stringify(data),
     });
   },
+  addSpecification: (data) => {
+    return apiRequest('/specifications/add', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  getManualSpecOptions: () => apiRequest('/specifications/manual-options'),
+  applyManualSpecOptions: (data) => {
+    return apiRequest('/specifications/apply-manual', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
   deleteSpecification: (id) => apiRequest(`/specifications/${id}`, {
     method: 'DELETE',
   }),

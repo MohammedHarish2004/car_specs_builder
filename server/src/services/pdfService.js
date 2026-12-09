@@ -419,17 +419,20 @@ export async function generateVehicleSpecPdf({
     const page = await browser.newPage();
     await page.setContent(htmlContent, { waitUntil: ['domcontentloaded', 'load'], timeout: 15000 });
 
-    // Save PDF as "<Car Name> <Katashiki>.pdf" - no other names, prefixes or timestamps
+    // Save PDF as "<Car Name> <Katashiki> [<Material Code>] [<Color Name(s)>].pdf"
+    // Remove '/' completely (no hyphen or space replacement)
     function sanitizeFilenamePart(str) {
       if (!str) return '';
       return String(str)
-        .replace(/[/\\:*?"<>|\r\n\t]/g, ' ')
+        .replace(/\//g, '')
+        .replace(/[\\:*?"<>|\r\n\t]/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     }
 
     const cleanCarName = sanitizeFilenamePart(vehicle.car_name);
     const cleanKatashiki = sanitizeFilenamePart(vehicle.katashiki);
+    const cleanMaterialNo = sanitizeFilenamePart(vehicle.material_no);
 
     let baseName = '';
     if (cleanCarName && cleanKatashiki) {
@@ -446,18 +449,31 @@ export async function generateVehicleSpecPdf({
       baseName = 'Vehicle Spec Sheet';
     }
 
-    const filename = `${baseName}.pdf`;
+    const nameParts = [baseName];
+
+    // Include Material Code only if vehicle has one
+    if (cleanMaterialNo && !baseName.toUpperCase().includes(cleanMaterialNo.toUpperCase())) {
+      nameParts.push(cleanMaterialNo);
+    }
+
+    // Include Color Name(s) only when PDF is generated with images
+    if (includeImages && encodedImages.length > 0) {
+      const uniqueColors = [...new Set(
+        encodedImages
+          .map(img => sanitizeFilenamePart(img.color_name))
+          .filter(Boolean)
+      )];
+      if (uniqueColors.length > 0) {
+        nameParts.push(uniqueColors.join(' '));
+      }
+    }
+
+    const filename = `${nameParts.join(' ')}.pdf`;
 
     const pdfUint8Array = await page.pdf({
       printBackground: true,
       preferCSSPageSize: true,
-      displayHeaderFooter: true,
-      headerTemplate: '<div></div>',
-      footerTemplate: `
-        <div style="width: 100%; font-size: 9px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-weight: 600; color: #64748b; text-align: right; box-sizing: border-box; padding-right: 14mm; margin: 0; padding-bottom: 4mm;">
-          Page <span class="pageNumber"></span> of <span class="totalPages"></span>
-        </div>
-      `,
+      displayHeaderFooter: false,
       margin: {
         top: '12mm',
         right: '14mm',
@@ -468,62 +484,74 @@ export async function generateVehicleSpecPdf({
 
     let pdfBuffer = Buffer.from(pdfUint8Array);
 
-    // If dedicated images are included, show page number in image also with white box black text small
-    if (encodedImages.length > 0) {
-      try {
-        const pdfDoc = await PDFDocument.load(pdfBuffer);
-        const totalPages = pdfDoc.getPageCount();
-        const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    // Stamp page numbers cleanly via pdf-lib:
+    // - Spec pages: clean bottom-right margin text
+    // - Image pages: ONLY ONE small page-number badge with white background in the bottom-right corner
+    try {
+      const pdfDoc = await PDFDocument.load(pdfBuffer);
+      const totalPages = pdfDoc.getPageCount();
+      const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
+      const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+      const specPageCount = Math.max(0, totalPages - encodedImages.length);
 
-        for (let i = 0; i < encodedImages.length; i++) {
-          const pageIndex = totalPages - encodedImages.length + i;
-          if (pageIndex >= 0 && pageIndex < totalPages) {
-            const pageNumber = pageIndex + 1;
-            const page = pdfDoc.getPage(pageIndex);
-            const { width, height } = page.getSize();
+      for (let pageIndex = 0; pageIndex < totalPages; pageIndex++) {
+        const pageNumber = pageIndex + 1;
+        const pdfPage = pdfDoc.getPage(pageIndex);
+        const { width } = pdfPage.getSize();
+        const text = `Page ${pageNumber} of ${totalPages}`;
 
-            const text = `Page ${pageNumber} of ${totalPages}`;
-            const textSize = 8.5;
-            const textWidth = helveticaBold.widthOfTextAtSize(text, textSize);
-            const textHeight = helveticaBold.heightAtSize(textSize);
+        if (pageIndex < specPageCount) {
+          // Spec pages: bottom-right margin text (matches 14mm right / 15mm bottom margin)
+          const textSize = 8;
+          const textWidth = helvetica.widthOfTextAtSize(text, textSize);
+          const textX = Math.max(10, width - 39.685 - textWidth);
+          const textY = 18;
 
-            const paddingX = 8;
-            const paddingY = 4;
-            const boxWidth = textWidth + paddingX * 2;
-            const boxHeight = textHeight + paddingY * 2;
+          pdfPage.drawText(text, {
+            x: textX,
+            y: textY,
+            size: textSize,
+            font: helvetica,
+            color: rgb(0.392, 0.455, 0.545),
+          });
+        } else {
+          // Image pages: ONLY ONE small badge with background in the bottom-right corner
+          const textSize = 7;
+          const textWidth = helveticaBold.widthOfTextAtSize(text, textSize);
+          const textHeight = helveticaBold.heightAtSize(textSize);
 
-            // Image has ~14mm (39.7pt) right margin and ~15mm (42.5pt) bottom margin
-            // Position the badge neatly inside the bottom-right corner of the image
-            const boxX = Math.max(10, width - 39.7 - boxWidth - 10);
-            const boxY = Math.max(10, 42.5 + 10);
+          const paddingX = 5.5;
+          const paddingY = 3;
+          const boxWidth = textWidth + paddingX * 2;
+          const boxHeight = textHeight + paddingY * 2;
 
-            // Draw crisp white box with subtle clean border
-            page.drawRectangle({
-              x: boxX,
-              y: boxY,
-              width: boxWidth,
-              height: boxHeight,
-              color: rgb(1, 1, 1),
-              borderWidth: 0.5,
-              borderColor: rgb(0.8, 0.8, 0.8),
-            });
+          const boxX = Math.max(6, width - boxWidth - 8);
+          const boxY = 8;
 
-            // Draw crisp black text
-            page.drawText(text, {
-              x: boxX + paddingX,
-              y: boxY + paddingY + 1,
-              size: textSize,
-              font: helveticaBold,
-              color: rgb(0, 0, 0),
-            });
-          }
+          pdfPage.drawRectangle({
+            x: boxX,
+            y: boxY,
+            width: boxWidth,
+            height: boxHeight,
+            color: rgb(1, 1, 1),
+            borderWidth: 0.5,
+            borderColor: rgb(0.78, 0.78, 0.78),
+          });
+
+          pdfPage.drawText(text, {
+            x: boxX + paddingX,
+            y: boxY + paddingY + 0.8,
+            size: textSize,
+            font: helveticaBold,
+            color: rgb(0, 0, 0),
+          });
         }
-
-        const modifiedBytes = await pdfDoc.save();
-        pdfBuffer = Buffer.from(modifiedBytes);
-      } catch (stampErr) {
-        console.error('[PDF] Failed to stamp page number on image pages:', stampErr);
       }
+
+      const modifiedBytes = await pdfDoc.save();
+      pdfBuffer = Buffer.from(modifiedBytes);
+    } catch (stampErr) {
+      console.error('[PDF] Failed to stamp page numbers:', stampErr);
     }
 
     // Save to disk if UPLOADS_DIR exists so download & preview URLs work reliably
@@ -603,8 +631,12 @@ export function buildSpecSheetHtml({
     if (!specs || specs.length === 0) return '';
     return `
       <div class="spec-card">
-        <div class="spec-card-header">${escapeHtml(title)}</div>
         <table class="spec-card-table">
+          <thead>
+            <tr>
+              <th colspan="2" class="spec-card-header">${escapeHtml(title)}</th>
+            </tr>
+          </thead>
           <tbody>
             ${specs.map((s, idx) => `
               <tr class="${idx % 2 === 1 ? 'alt-row' : ''} ${s.is_highlighted ? 'highlighted-spec-row' : ''}">
@@ -635,8 +667,12 @@ export function buildSpecSheetHtml({
 
     return `
       <div class="spec-card">
-        <div class="spec-card-header">${escapeHtml(title)}</div>
         <table class="spec-card-table features-table">
+          <thead>
+            <tr>
+              <th colspan="2" class="spec-card-header">${escapeHtml(title)}</th>
+            </tr>
+          </thead>
           <tbody>
             ${rows.map((row, idx) => `
               <tr class="${idx % 2 === 1 ? 'alt-row' : ''}">
@@ -937,14 +973,17 @@ export function buildSpecSheetHtml({
       margin: auto;
     }
 
-    /* Seamless Spec Card with Pixel-Perfect Curved Corners & Crisp Full Borders */
+    /* Seamless Spec Card allowing smooth continuation across page breaks (no empty page gaps) */
     .spec-card {
       border: 1.5px solid #94a3b8;
       border-radius: 8px;
-      overflow: hidden; /* Clips the olive heading perfectly into the curve */
+      overflow: visible;
       margin-bottom: 14px;
       background: #ffffff;
-      page-break-inside: avoid;
+      break-inside: auto;
+      page-break-inside: auto;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
       box-sizing: border-box;
       width: 100%;
     }
@@ -956,9 +995,12 @@ export function buildSpecSheetHtml({
       padding: 8.5px 14px;
       letter-spacing: 0.5px;
       text-transform: uppercase;
+      text-align: left;
       box-sizing: border-box;
       width: 100%;
       border-bottom: 1.5px solid #4d6218;
+      border-top-left-radius: 6px;
+      border-top-right-radius: 6px;
     }
     .spec-card-table {
       width: 100%;
@@ -970,11 +1012,18 @@ export function buildSpecSheetHtml({
       background: #ffffff;
       box-sizing: border-box;
     }
-    .spec-card-table tr td {
+    .spec-card-table thead {
+      display: table-header-group;
+    }
+    .spec-card-table tbody tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .spec-card-table tbody tr td {
       border-bottom: 1px solid #cbd5e1;
       box-sizing: border-box;
     }
-    .spec-card-table tr:last-child td {
+    .spec-card-table tbody tr:last-child td {
       border-bottom: none;
     }
     .alt-row {
@@ -1130,50 +1179,34 @@ export function buildSpecSheetHtml({
         </tr>
       </thead>
       <tbody>
-        <!-- 1. Technical Specs Table -->
-        ${categorizedSpecs['Technical'] && categorizedSpecs['Technical'].length > 0 ? `
-          <tr>
-            <td>
-              ${renderFeaturesTwoCol('Technical Specifications', categorizedSpecs['Technical'])}
-            </td>
-          </tr>
-        ` : ''}
+        <tr>
+          <td>
+            <!-- 1. Technical Specs Table -->
+            ${categorizedSpecs['Technical'] && categorizedSpecs['Technical'].length > 0
+              ? renderFeaturesTwoCol('Technical Specifications', categorizedSpecs['Technical'])
+              : ''}
 
-        <!-- 2. Interior Features Table -->
-        ${categorizedSpecs['Interior'] && categorizedSpecs['Interior'].length > 0 ? `
-          <tr>
-            <td>
-              ${renderFeaturesTwoCol('Interior Features', categorizedSpecs['Interior'])}
-            </td>
-          </tr>
-        ` : ''}
+            <!-- 2. Interior Features Table -->
+            ${categorizedSpecs['Interior'] && categorizedSpecs['Interior'].length > 0
+              ? renderFeaturesTwoCol('Interior Features', categorizedSpecs['Interior'])
+              : ''}
 
-        <!-- 3. Exterior Features Table -->
-        ${categorizedSpecs['Exterior'] && categorizedSpecs['Exterior'].length > 0 ? `
-          <tr>
-            <td>
-              ${renderFeaturesTwoCol('Exterior Features', categorizedSpecs['Exterior'])}
-            </td>
-          </tr>
-        ` : ''}
+            <!-- 3. Exterior Features Table -->
+            ${categorizedSpecs['Exterior'] && categorizedSpecs['Exterior'].length > 0
+              ? renderFeaturesTwoCol('Exterior Features', categorizedSpecs['Exterior'])
+              : ''}
 
-        <!-- 4. Safety Features Table -->
-        ${categorizedSpecs['Safety'] && categorizedSpecs['Safety'].length > 0 ? `
-          <tr>
-            <td>
-              ${renderFeaturesTwoCol('Safety & Security', categorizedSpecs['Safety'])}
-            </td>
-          </tr>
-        ` : ''}
+            <!-- 4. Safety Features Table -->
+            ${categorizedSpecs['Safety'] && categorizedSpecs['Safety'].length > 0
+              ? renderFeaturesTwoCol('Safety & Security', categorizedSpecs['Safety'])
+              : ''}
 
-        <!-- 5. Audio & Infotainment Table -->
-        ${categorizedSpecs['Audio'] && categorizedSpecs['Audio'].length > 0 ? `
-          <tr>
-            <td>
-              ${renderFeaturesTwoCol('Audio & Multimedia', categorizedSpecs['Audio'])}
-            </td>
-          </tr>
-        ` : ''}
+            <!-- 5. Audio & Infotainment Table -->
+            ${categorizedSpecs['Audio'] && categorizedSpecs['Audio'].length > 0
+              ? renderFeaturesTwoCol('Audio & Multimedia', categorizedSpecs['Audio'])
+              : ''}
+          </td>
+        </tr>
       </tbody>
     </table>
   </div>

@@ -97,6 +97,17 @@ export function initSchema(databaseInstance = null) {
     // Execute schema definitions
     targetDb.exec(schemaSql);
 
+    // Enforce unique non-empty Material Code (case-insensitive) when no legacy duplicates exist
+    try {
+      targetDb.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_vehicle_models_material_no
+        ON vehicle_models(UPPER(TRIM(material_no)))
+        WHERE material_no IS NOT NULL AND TRIM(material_no) != '';
+      `);
+    } catch (e) {
+      // Existing database may contain legacy duplicate material codes; route/import validation prevents new duplicates
+    }
+
     // Ensure is_highlighted column exists in specification_dictionary and model_specifications
     try {
       const dictInfo = targetDb.prepare("PRAGMA table_info(specification_dictionary)").all();

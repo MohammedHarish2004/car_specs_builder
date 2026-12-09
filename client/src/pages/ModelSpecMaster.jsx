@@ -17,7 +17,9 @@ import {
   FileText,
   Trash2,
   RefreshCw,
-  FileSpreadsheet
+  FileSpreadsheet,
+  PlusCircle,
+  X
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -45,6 +47,12 @@ export default function ModelSpecMaster({
 
   // Loaded Vehicle & Specifications State
   const [vehicle, setVehicle] = useState(null);
+  const [carMaterialNo, setCarMaterialNo] = useState('');
+  const [carName, setCarName] = useState('');
+  const [savingCarDetails, setSavingCarDetails] = useState(false);
+  const [carDetailsSaved, setCarDetailsSaved] = useState(false);
+  const [materialError, setMaterialError] = useState('');
+  const savingCarDetailsRef = useRef(false);
   const [specifications, setSpecifications] = useState([]);
   const [originalSpecs, setOriginalSpecs] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -57,6 +65,26 @@ export default function ModelSpecMaster({
   const [deletingSpec, setDeletingSpec] = useState(null);
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Manual Add Option State
+  const [showAddSpecModal, setShowAddSpecModal] = useState(false);
+  const [addingSpec, setAddingSpec] = useState(false);
+  const addingSpecSelfRef = useRef(false);
+  const [newSpec, setNewSpec] = useState({
+    option_code: '',
+    option_value: '',
+    customer_description: '',
+    option_type: 'N/A',
+    is_highlighted: false,
+  });
+
+  // Fetch Saved Manual Options (Multi-select) State
+  const [showFetchManualModal, setShowFetchManualModal] = useState(false);
+  const [manualOptionsList, setManualOptionsList] = useState([]);
+  const [loadingManualOptions, setLoadingManualOptions] = useState(false);
+  const [manualSearch, setManualSearch] = useState('');
+  const [selectedManualKeys, setSelectedManualKeys] = useState(new Set());
+  const [applyingManual, setApplyingManual] = useState(false);
 
   // Table Filters & Search
   const [search, setSearch] = useState('');
@@ -122,7 +150,24 @@ export default function ModelSpecMaster({
   // Real-time synchronization via WebSocket
   useEffect(() => {
     const handler = (e) => {
-      if (['specifications', 'dictionary', 'vehicles', 'excel'].includes(e.detail?.entity)) {
+      const entity = e.detail?.entity;
+      if (entity === 'vehicles') {
+        const updatedVehicle = e.detail?.data;
+        if (updatedVehicle && selectedVehicleId && String(updatedVehicle.id) === String(selectedVehicleId)) {
+          setVehicle((prev) => (prev ? { ...prev, ...updatedVehicle } : updatedVehicle));
+          if (!savingCarDetailsRef.current) {
+            setCarMaterialNo(updatedVehicle.material_no || '');
+            setCarName(updatedVehicle.car_name || '');
+          }
+        }
+        loadFilters();
+        return;
+      }
+      if (['specifications', 'dictionary', 'excel'].includes(entity)) {
+        if (addingSpecSelfRef.current) {
+          addingSpecSelfRef.current = false;
+          return;
+        }
         if (selectedVehicleId) {
           fetchDetails(selectedVehicleId);
         }
@@ -133,8 +178,14 @@ export default function ModelSpecMaster({
     return () => window.removeEventListener('app:entity_change', handler);
   }, [selectedVehicleId]);
 
+  const isCarDetailsDirty = Boolean(
+    vehicle &&
+    ((carMaterialNo || '').trim() !== (vehicle.material_no || '').trim() ||
+     (carName || '') !== (vehicle.car_name || ''))
+  );
+
   // Calculation of unsaved modifications
-  const unsavedCount = specifications.filter((s, i) => {
+  const unsavedSpecCount = specifications.filter((s, i) => {
     const orig = originalSpecs[i];
     if (!orig) return false;
     return (
@@ -143,6 +194,7 @@ export default function ModelSpecMaster({
       (s.is_highlighted ? 1 : 0) !== (orig.is_highlighted ? 1 : 0)
     );
   }).length;
+  const unsavedCount = unsavedSpecCount + (isCarDetailsDirty ? 1 : 0);
   const hasUnsavedChanges = unsavedCount > 0;
 
   // Global navigation blocker & browser reload guard
@@ -296,6 +348,10 @@ export default function ModelSpecMaster({
       const res = await api.getSpecifications(params);
       if (res.success) {
         setVehicle(res.vehicle);
+        setCarMaterialNo(res.vehicle.material_no || '');
+        setCarName(res.vehicle.car_name || '');
+        setCarDetailsSaved(false);
+        setMaterialError('');
         setSelectedVehicleId(String(res.vehicle.id));
         setSelectedKatashiki(res.vehicle.katashiki);
         setSelectedYear(res.vehicle.model_year);
@@ -435,11 +491,240 @@ export default function ModelSpecMaster({
     setSpecifications(copy);
   };
 
+  const mergeSpecItems = (itemsToMerge) => {
+    const mergeList = (prev) => {
+      let next = [...prev];
+      for (const newItem of itemsToMerge) {
+        const existsIdx = next.findIndex(
+          (s) =>
+            s.id === newItem.id ||
+            (s.option_code === newItem.option_code && s.option_value === newItem.option_value)
+        );
+        if (existsIdx >= 0) {
+          next[existsIdx] = { ...newItem };
+        } else {
+          next.push({ ...newItem });
+        }
+      }
+      return next.sort((a, b) => (a.option_code || '').localeCompare(b.option_code || ''));
+    };
+
+    setSpecifications(mergeList);
+    setOriginalSpecs(mergeList);
+  };
+
+  // Manual Add Option Code & Option Value for current vehicle
+  const handleOpenAddSpecModal = () => {
+    setNewSpec({
+      option_code: '',
+      option_value: '',
+      customer_description: '',
+      option_type: typeFilter !== 'All' && typeFilter !== 'Unassigned' ? typeFilter : 'N/A',
+      is_highlighted: false,
+    });
+    setShowAddSpecModal(true);
+  };
+
+  const handleAddManualSpec = async (e) => {
+    e.preventDefault();
+    if (!vehicle) return;
+
+    const optCode = (newSpec.option_code || '').trim().toUpperCase();
+    const optVal = (newSpec.option_value || '').trim();
+    if (!optCode || !optVal) {
+      if (showToast) {
+        showToast({ type: 'warning', title: 'Missing Fields', message: 'Option Code and Option Value are required.' });
+      }
+      return;
+    }
+
+    const custDesc = (newSpec.customer_description || '').trim()
+      ? newSpec.customer_description.trim().toUpperCase()
+      : `${optCode} - ${optVal}`.toUpperCase();
+
+    try {
+      setAddingSpec(true);
+      addingSpecSelfRef.current = true;
+      const res = await api.addSpecification({
+        vehicleId: vehicle.id,
+        option_code: optCode,
+        option_value: optVal,
+        customer_description: custDesc,
+        option_type: newSpec.option_type || 'N/A',
+        is_highlighted: newSpec.is_highlighted ? 1 : 0,
+        syncDictionary: true,
+      });
+
+      if (res.success && res.item) {
+        mergeSpecItems([res.item]);
+        setShowAddSpecModal(false);
+        setTimeout(() => { addingSpecSelfRef.current = false; }, 1500);
+
+        if (showToast) {
+          showToast({
+            type: 'success',
+            title: 'Option Added',
+            message: `Added "${optCode} - ${optVal}" to ${vehicle.car_name || vehicle.katashiki}.`,
+          });
+        }
+      }
+    } catch (err) {
+      addingSpecSelfRef.current = false;
+      if (showToast) {
+        showToast({ type: 'error', title: 'Add Option Failed', message: err.message });
+      }
+    } finally {
+      setAddingSpec(false);
+    }
+  };
+
+  // Fetch saved manual options from other cars (Multi-select)
+  const handleOpenFetchManualModal = async () => {
+    if (!vehicle) return;
+    setShowFetchManualModal(true);
+    setManualSearch('');
+    setSelectedManualKeys(new Set());
+    try {
+      setLoadingManualOptions(true);
+      const res = await api.getManualSpecOptions();
+      if (res.success) {
+        setManualOptionsList(res.items || []);
+      }
+    } catch (err) {
+      if (showToast) {
+        showToast({ type: 'error', title: 'Load Failed', message: err.message || 'Could not load saved manual options.' });
+      }
+    } finally {
+      setLoadingManualOptions(false);
+    }
+  };
+
+  const toggleManualOptionKey = (key) => {
+    setSelectedManualKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleApplyManualOptions = async () => {
+    if (!vehicle || selectedManualKeys.size === 0) return;
+    const selectedOptions = manualOptionsList.filter((item) => selectedManualKeys.has(item.key));
+    if (selectedOptions.length === 0) return;
+
+    try {
+      setApplyingManual(true);
+      addingSpecSelfRef.current = true;
+      const res = await api.applyManualSpecOptions({
+        vehicleId: vehicle.id,
+        options: selectedOptions,
+        syncDictionary: false,
+      });
+
+      if (res.success) {
+        if (Array.isArray(res.items) && res.items.length > 0) {
+          mergeSpecItems(res.items);
+        }
+        setShowFetchManualModal(false);
+        setTimeout(() => { addingSpecSelfRef.current = false; }, 1500);
+
+        if (showToast) {
+          showToast({
+            type: 'success',
+            title: 'Manual Options Applied',
+            message: res.message || `Applied ${selectedOptions.length} manual option(s) to ${vehicle.car_name || vehicle.katashiki}.`,
+          });
+        }
+      }
+    } catch (err) {
+      addingSpecSelfRef.current = false;
+      if (showToast) {
+        showToast({ type: 'error', title: 'Apply Failed', message: err.message });
+      }
+    } finally {
+      setApplyingManual(false);
+    }
+  };
+
+  // Save Material Code & Car Name inline (same as Vehicle Models)
+  const handleSaveCarDetails = async ({ silent = false } = {}) => {
+    if (!vehicle || !canEdit || savingCarDetailsRef.current) return false;
+    const trimmedMaterial = (carMaterialNo || '').trim();
+    const nextCarName = carName || '';
+
+    if (
+      trimmedMaterial === (vehicle.material_no || '').trim() &&
+      nextCarName === (vehicle.car_name || '')
+    ) {
+      return true;
+    }
+
+    try {
+      savingCarDetailsRef.current = true;
+      setSavingCarDetails(true);
+      setMaterialError('');
+      const res = await api.updateCarDetails(vehicle.id, {
+        car_name: nextCarName,
+        car_description: vehicle.car_description || '',
+        material_no: trimmedMaterial,
+        sfx: vehicle.sfx || '',
+      });
+
+      if (res.success) {
+        const updatedVehicle = res.vehicle || {
+          ...vehicle,
+          car_name: nextCarName,
+          material_no: trimmedMaterial,
+        };
+        setVehicle(updatedVehicle);
+        setCarMaterialNo(updatedVehicle.material_no || '');
+        setCarName(updatedVehicle.car_name || '');
+        setCarDetailsSaved(true);
+        setTimeout(() => setCarDetailsSaved(false), 2500);
+
+        setFilterOptions((prev) => ({
+          ...prev,
+          vehicleModels: (prev.vehicleModels || []).map((vm) =>
+            String(vm.id) === String(updatedVehicle.id)
+              ? { ...vm, car_name: updatedVehicle.car_name, material_no: updatedVehicle.material_no }
+              : vm
+          ),
+        }));
+
+        if (!silent && showToast) {
+          showToast({
+            type: 'success',
+            title: 'Car Details Saved',
+            message: `Updated "${updatedVehicle.car_name || updatedVehicle.katashiki}" details successfully.`,
+          });
+        }
+        return true;
+      }
+      return false;
+    } catch (err) {
+      setMaterialError(err.message || 'Failed to save car details.');
+      if (showToast) {
+        showToast({ type: 'error', title: 'Save Failed', message: err.message });
+      }
+      return false;
+    } finally {
+      savingCarDetailsRef.current = false;
+      setSavingCarDetails(false);
+    }
+  };
+
   // Save all specifications (Manual Save with dictionary sync)
   const handleSave = async () => {
     if (!vehicle) return false;
     try {
       setSaving(true);
+      if (isCarDetailsDirty) {
+        const carOk = await handleSaveCarDetails({ silent: true });
+        if (!carOk) {
+          return false;
+        }
+      }
       const res = await api.saveSpecifications({
         vehicleId: vehicle.id,
         specifications,
@@ -525,6 +810,11 @@ export default function ModelSpecMaster({
   // Revert unsaved edits
   const handleRevertAll = () => {
     setSpecifications(originalSpecs.map((s) => ({ ...s })));
+    if (vehicle) {
+      setCarMaterialNo(vehicle.material_no || '');
+      setCarName(vehicle.car_name || '');
+      setMaterialError('');
+    }
     if (showToast) {
       showToast({
         type: 'info',
@@ -600,7 +890,7 @@ export default function ModelSpecMaster({
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [hasUnsavedChanges, saving, vehicle, specifications]);
+  }, [hasUnsavedChanges, saving, vehicle, specifications, carMaterialNo, carName]);
 
   // Adjust activeSpecIndex if filteredSpecs shrinks
   useEffect(() => {
@@ -733,6 +1023,82 @@ export default function ModelSpecMaster({
             </div>
           </div>
 
+          {/* Inline Material Code & Car Name Inputs (Same as Vehicle Models) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3.5 rounded-xl dark:bg-slate-950/70 bg-slate-50/80 border border-slate-800">
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                  Material Code
+                </label>
+                {savingCarDetails && (
+                  <span className="text-[10px] text-amber-400 font-semibold">Saving...</span>
+                )}
+                {!savingCarDetails && carDetailsSaved && (
+                  <span className="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                    <CheckCircle2 size={11} />
+                    Saved
+                  </span>
+                )}
+              </div>
+              <input
+                type="text"
+                value={carMaterialNo}
+                readOnly={!canEdit}
+                onChange={(e) => {
+                  if (!canEdit) return;
+                  setCarMaterialNo(e.target.value);
+                  if (materialError) setMaterialError('');
+                }}
+                onBlur={() => canEdit && isCarDetailsDirty && handleSaveCarDetails()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.target.blur();
+                  }
+                }}
+                placeholder={canEdit ? 'e.g. MAT-10294' : '—'}
+                className={`w-full bg-slate-950/90 border ${
+                  materialError
+                    ? 'border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30'
+                    : canEdit
+                    ? 'border-slate-700 focus:border-amber-500'
+                    : 'border-slate-800/60 cursor-default opacity-80'
+                } rounded-lg px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-mono font-medium shadow-inner`}
+              />
+              {materialError && (
+                <p className="mt-1 text-[11px] font-semibold text-rose-400 flex items-center gap-1">
+                  <AlertCircle size={12} className="shrink-0" />
+                  <span>{materialError}</span>
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1">
+                Car Name (for PDF)
+              </label>
+              <input
+                type="text"
+                value={carName}
+                readOnly={!canEdit}
+                onChange={(e) => canEdit && setCarName(e.target.value)}
+                onBlur={() => canEdit && isCarDetailsDirty && handleSaveCarDetails()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.target.blur();
+                  }
+                }}
+                placeholder={canEdit ? 'e.g. Hilux 4.0L V6 4x4 GR-Sport' : '—'}
+                className={`w-full bg-slate-950/90 border ${
+                  canEdit
+                    ? 'border-slate-700 focus:border-amber-500'
+                    : 'border-slate-800/60 cursor-default opacity-80'
+                } rounded-lg px-3 py-2 text-xs text-white placeholder:text-slate-600 focus:outline-none transition-colors font-medium shadow-inner`}
+              />
+            </div>
+          </div>
+
           {/* Action & Filter Toolbar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-800">
             {/* Search and Option Type Filter Pills */}
@@ -805,6 +1171,28 @@ export default function ModelSpecMaster({
 
               {canEdit && (
                 <>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddSpecModal}
+                    disabled={!vehicle}
+                    className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+                    title="Manually add a new Option Code and Option Value to this vehicle"
+                  >
+                    <PlusCircle size={14} />
+                    <span>Add Option</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleOpenFetchManualModal}
+                    disabled={!vehicle}
+                    className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+                    title="Select and apply previously saved manual options to this vehicle"
+                  >
+                    <Layers size={14} className="text-emerald-400" />
+                    <span>Fetch Manual</span>
+                  </button>
+
                   {hasUnsavedChanges && (
                     <button
                       type="button"
@@ -1196,6 +1584,354 @@ export default function ModelSpecMaster({
             </div>
           </div>
         </div>,
+        document.body
+      )}
+
+      {/* Manual Add Option Code & Option Value Modal */}
+      {canEdit && showAddSpecModal && vehicle && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+          <div className="glass-panel max-w-md w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-700 space-y-4 animate-in zoom-in-95 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <PlusCircle size={16} className="text-emerald-400" />
+                  <span>Add Manual Specification Option</span>
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5 font-mono">
+                  {vehicle.car_name || vehicle.katashiki} ({vehicle.model_year})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddSpecModal(false)}
+                className="text-slate-400 hover:text-white transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {specifications.some(
+              (s) =>
+                (s.option_code || '').trim().toUpperCase() === (newSpec.option_code || '').trim().toUpperCase() &&
+                (s.option_value || '').trim() === (newSpec.option_value || '').trim() &&
+                (newSpec.option_code || '').trim() !== '' &&
+                (newSpec.option_value || '').trim() !== ''
+            ) && (
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 flex items-start gap-2">
+                <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                <span>This Option Code + Option Value already exists on this car. Saving will update it.</span>
+              </div>
+            )}
+
+            <form onSubmit={handleAddManualSpec} className="space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">
+                  Option Code *
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={newSpec.option_code}
+                  onChange={(e) => setNewSpec((prev) => ({ ...prev, option_code: e.target.value.toUpperCase() }))}
+                  placeholder="e.g. COOL BOX"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">
+                  Option Value *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newSpec.option_value}
+                  onChange={(e) => setNewSpec((prev) => ({ ...prev, option_value: e.target.value }))}
+                  placeholder="e.g. FRONT COOL BOX"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-mono focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-300 uppercase">
+                    Customer Description
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = (newSpec.option_code || '').trim().toUpperCase();
+                      const val = (newSpec.option_value || '').trim();
+                      if (code && val) {
+                        setNewSpec((prev) => ({ ...prev, customer_description: `${code} - ${val}`.toUpperCase() }));
+                      }
+                    }}
+                    className="text-[10px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1 font-semibold cursor-pointer"
+                  >
+                    <RotateCcw size={11} />
+                    <span>Auto-Generate</span>
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={newSpec.customer_description}
+                  onChange={(e) => setNewSpec((prev) => ({ ...prev, customer_description: e.target.value.toUpperCase() }))}
+                  placeholder="Leave blank to auto-generate CODE - VALUE"
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white uppercase focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">
+                  Option Type
+                </label>
+                <select
+                  value={newSpec.option_type}
+                  onChange={(e) => setNewSpec((prev) => ({ ...prev, option_type: e.target.value }))}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold focus:border-emerald-500 focus:outline-none"
+                >
+                  {OPTION_TYPES.map((t) => (
+                    <option key={t} value={t} className="bg-slate-900 text-white">{t}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-1">
+                <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={newSpec.is_highlighted}
+                    onChange={(e) => setNewSpec((prev) => ({ ...prev, is_highlighted: e.target.checked }))}
+                    className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                  />
+                  <span>Highlight this specification in generated PDF</span>
+                </label>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setShowAddSpecModal(false)}
+                  disabled={addingSpec}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={addingSpec}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold shadow-md shadow-emerald-950/40 transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  style={{ color: '#ffffff' }}
+                >
+                  {addingSpec ? (
+                    <>
+                      <RefreshCw size={13} className="animate-spin text-white" />
+                      <span>Adding...</span>
+                    </>
+                  ) : (
+                    <>
+                      <PlusCircle size={13} />
+                      <span>Add to Vehicle</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* Fetch Saved Manual Options Modal (Multi-Select) */}
+      {canEdit && showFetchManualModal && vehicle && typeof document !== 'undefined' && createPortal(
+        (() => {
+          const existingKeys = new Set(
+            specifications.map(
+              (s) => `${String(s.option_code || '').trim().toUpperCase()}:::${String(s.option_value || '').trim()}`
+            )
+          );
+          const q = manualSearch.trim().toLowerCase();
+          const filteredManual = manualOptionsList.filter((item) => {
+            if (!q) return true;
+            return (
+              item.option_code.toLowerCase().includes(q) ||
+              item.option_value.toLowerCase().includes(q) ||
+              item.customer_description.toLowerCase().includes(q) ||
+              (item.option_type || '').toLowerCase().includes(q)
+            );
+          });
+          const selectableFiltered = filteredManual.filter((item) => !existingKeys.has(item.key));
+          const allFilteredSelected =
+            selectableFiltered.length > 0 && selectableFiltered.every((item) => selectedManualKeys.has(item.key));
+
+          return (
+            <div className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-in fade-in">
+              <div className="glass-panel max-w-2xl w-full rounded-2xl p-5 sm:p-6 shadow-2xl border border-slate-700 space-y-4 animate-in zoom-in-95 max-h-[90vh] flex flex-col">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-800 shrink-0">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Layers size={16} className="text-emerald-400" />
+                      <span>Fetch Saved Manual Options</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Select one or more manually added options to apply to{' '}
+                      <strong className="text-white font-mono">{vehicle.car_name || vehicle.katashiki}</strong>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowFetchManualModal(false)}
+                    className="text-slate-400 hover:text-white transition-colors"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                {/* Search + Select All bar */}
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">
+                  <div className="relative flex-1">
+                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      autoFocus
+                      value={manualSearch}
+                      onChange={(e) => setManualSearch(e.target.value)}
+                      placeholder="Search manual option code, value, description, or type..."
+                      className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  {selectableFiltered.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedManualKeys((prev) => {
+                          const next = new Set(prev);
+                          if (allFilteredSelected) {
+                            selectableFiltered.forEach((i) => next.delete(i.key));
+                          } else {
+                            selectableFiltered.forEach((i) => next.add(i.key));
+                          }
+                          return next;
+                        });
+                      }}
+                      className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold whitespace-nowrap cursor-pointer"
+                    >
+                      {allFilteredSelected ? 'Deselect All' : `Select All (${selectableFiltered.length})`}
+                    </button>
+                  )}
+                </div>
+
+                {/* Options List */}
+                <div className="flex-1 min-h-[220px] max-h-[380px] overflow-y-auto rounded-xl border border-slate-800 divide-y divide-slate-800/80 bg-slate-950/40">
+                  {loadingManualOptions ? (
+                    <div className="p-8 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                      <RefreshCw size={14} className="animate-spin text-emerald-400" />
+                      <span>Loading saved manual options...</span>
+                    </div>
+                  ) : filteredManual.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-400">
+                      {manualOptionsList.length === 0
+                        ? 'No manually added options found yet. Use "Add Option" on any car first.'
+                        : 'No saved manual options match your search.'}
+                    </div>
+                  ) : (
+                    filteredManual.map((item) => {
+                      const isAlreadyOnCar = existingKeys.has(item.key);
+                      const isChecked = !isAlreadyOnCar && selectedManualKeys.has(item.key);
+                      return (
+                        <label
+                          key={item.key}
+                          className={`flex items-start gap-3 p-3 transition-colors ${
+                            isAlreadyOnCar
+                              ? 'bg-slate-900/30 opacity-70 cursor-default'
+                              : isChecked
+                              ? 'bg-emerald-500/10 cursor-pointer'
+                              : 'hover:bg-slate-800/40 cursor-pointer'
+                          }`}
+                        >
+                          {isAlreadyOnCar ? (
+                            <CheckCircle2 size={16} className="mt-0.5 text-emerald-400 shrink-0" title="Already on this car" />
+                          ) : (
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleManualOptionKey(item.key)}
+                              className="mt-0.5 w-4 h-4 rounded border-slate-700 bg-slate-900 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer shrink-0"
+                            />
+                          )}
+                          <div className="flex-1 min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold font-mono text-emerald-400">
+                                {item.option_code}
+                              </span>
+                              <span className="text-[11px] font-mono text-slate-300 bg-slate-800/80 px-2 py-0.5 rounded border border-slate-700/70">
+                                {item.option_value}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded border border-slate-700 text-slate-300 bg-slate-900">
+                                {item.option_type || 'N/A'}
+                              </span>
+                              {Boolean(item.is_highlighted) && (
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  Highlighted
+                                </span>
+                              )}
+                              {isAlreadyOnCar && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                  Already on this car
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-200 font-medium break-words">
+                              {item.customer_description}
+                            </p>
+                            {item.source_cars && item.source_cars.length > 0 && (
+                              <p className="text-[10px] text-slate-400 truncate">
+                                Saved on: {item.source_cars.slice(0, 3).join(', ')}
+                                {item.source_cars.length > 3 ? ` +${item.source_cars.length - 3} more` : ''}
+                              </p>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Footer */}
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowFetchManualModal(false)}
+                      disabled={applyingManual}
+                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-slate-700 transition-colors cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApplyManualOptions}
+                      disabled={applyingManual || selectedManualKeys.size === 0}
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 !text-white text-xs font-bold shadow-md shadow-emerald-950/40 transition-all inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      style={{ color: '#ffffff' }}
+                    >
+                      {applyingManual ? (
+                        <>
+                          <RefreshCw size={13} className="animate-spin text-white" />
+                          <span>Applying...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 size={13} />
+                          <span>Fetch & Apply ({selectedManualKeys.size})</span>
+                        </>
+                      )}
+                    </button>
+                </div>
+              </div>
+            </div>
+          );
+        })(),
         document.body
       )}
 
