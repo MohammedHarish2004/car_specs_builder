@@ -381,8 +381,8 @@ router.get('/manual-options', (req, res) => {
         m.option_type,
         m.is_highlighted,
         m.updated_at,
-        v.car_name,
         v.katashiki,
+        v.sfx,
         v.model_year
       FROM model_specifications m
       JOIN technical_data t
@@ -402,7 +402,11 @@ router.get('/manual-options', (req, res) => {
       if (!code || !val) continue;
       const key = `${code}:::${val}`;
 
-      const carLabel = row.car_name || row.katashiki || '';
+      const kat = String(row.katashiki || '').trim();
+      const sfx = String(row.sfx || '').trim();
+      const carLabel = kat && sfx
+        ? `${kat} [SFX: ${sfx}]`
+        : (kat || (sfx ? `SFX: ${sfx}` : ''));
       if (!uniqueMap.has(key)) {
         uniqueMap.set(key, {
           key,

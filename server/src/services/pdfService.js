@@ -419,7 +419,7 @@ export async function generateVehicleSpecPdf({
     const page = await browser.newPage();
     await page.setContent(htmlContent, { waitUntil: ['domcontentloaded', 'load'], timeout: 15000 });
 
-    // Save PDF as "<Car Name> <Katashiki> [<Material Code>] [<Color Name(s)>].pdf"
+    // Save PDF as "<Car Name> [<Material Code>] [<Color Name(s)>].pdf" (no model no. / katashiki)
     // Remove '/' completely (no hyphen or space replacement)
     function sanitizeFilenamePart(str) {
       if (!str) return '';
@@ -431,28 +431,15 @@ export async function generateVehicleSpecPdf({
     }
 
     const cleanCarName = sanitizeFilenamePart(vehicle.car_name);
-    const cleanKatashiki = sanitizeFilenamePart(vehicle.katashiki);
     const cleanMaterialNo = sanitizeFilenamePart(vehicle.material_no);
 
-    let baseName = '';
-    if (cleanCarName && cleanKatashiki) {
-      if (cleanCarName.toUpperCase().includes(cleanKatashiki.toUpperCase())) {
-        baseName = cleanCarName;
-      } else {
-        baseName = `${cleanCarName} ${cleanKatashiki}`;
-      }
-    } else if (cleanCarName) {
-      baseName = cleanCarName;
-    } else if (cleanKatashiki) {
-      baseName = cleanKatashiki;
-    } else {
-      baseName = 'Vehicle Spec Sheet';
+    const nameParts = [];
+    if (cleanCarName) {
+      nameParts.push(cleanCarName);
     }
 
-    const nameParts = [baseName];
-
     // Include Material Code only if vehicle has one
-    if (cleanMaterialNo && !baseName.toUpperCase().includes(cleanMaterialNo.toUpperCase())) {
+    if (cleanMaterialNo && !cleanCarName.toUpperCase().includes(cleanMaterialNo.toUpperCase())) {
       nameParts.push(cleanMaterialNo);
     }
 
@@ -468,7 +455,8 @@ export async function generateVehicleSpecPdf({
       }
     }
 
-    const filename = `${nameParts.join(' ')}.pdf`;
+    const baseFilename = nameParts.length > 0 ? nameParts.join(' ') : 'Vehicle Spec Sheet';
+    const filename = `${baseFilename}.pdf`;
 
     const pdfUint8Array = await page.pdf({
       printBackground: true,

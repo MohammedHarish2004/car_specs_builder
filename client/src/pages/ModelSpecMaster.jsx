@@ -1758,7 +1758,8 @@ export default function ModelSpecMaster({
               item.option_code.toLowerCase().includes(q) ||
               item.option_value.toLowerCase().includes(q) ||
               item.customer_description.toLowerCase().includes(q) ||
-              (item.option_type || '').toLowerCase().includes(q)
+              (item.option_type || '').toLowerCase().includes(q) ||
+              (item.source_cars || []).some((c) => c.toLowerCase().includes(q))
             );
           });
           const selectableFiltered = filteredManual.filter((item) => !existingKeys.has(item.key));
@@ -1797,7 +1798,7 @@ export default function ModelSpecMaster({
                       autoFocus
                       value={manualSearch}
                       onChange={(e) => setManualSearch(e.target.value)}
-                      placeholder="Search manual option code, value, description, or type..."
+                      placeholder="Search option code, value, description, model no., or SFX..."
                       className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white focus:border-emerald-500 focus:outline-none"
                     />
                   </div>
