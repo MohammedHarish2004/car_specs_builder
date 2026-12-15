@@ -39,7 +39,9 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
   const [isSavingDetails, setIsSavingDetails] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  // Image & Color Customization
+  // PDF Output Mode & Image/Color Customization ('both' | 'specs_only' | 'images_only')
+  const [pdfMode, setPdfMode] = useState('both');
+  const [includeSpecs, setIncludeSpecs] = useState(true);
   const [includeImages, setIncludeImages] = useState(true);
   const [includeLogo, setIncludeLogo] = useState(false);
   const [imagesPerRow, setImagesPerRow] = useState(2);
@@ -110,9 +112,13 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
         if (colorsWithImages.length > 0) {
           setSelectedColorIds(colorsWithImages.map((c) => c.id));
           setIncludeImages(true);
+          setIncludeSpecs(true);
+          setPdfMode('both');
         } else {
           setSelectedColorIds([]);
           setIncludeImages(false);
+          setIncludeSpecs(true);
+          setPdfMode('specs_only');
         }
       }
     } catch (err) {
@@ -192,12 +198,48 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
     }
   };
 
+  // Switch between 'both', 'specs_only', and 'images_only'
+  const handleSelectPdfMode = (mode) => {
+    setPdfMode(mode);
+    const colors = vehicleDetails?.colors || [];
+    const withImages = colors.filter((c) => c.image_count > 0);
+
+    if (mode === 'specs_only') {
+      setIncludeSpecs(true);
+      setIncludeImages(false);
+      setSelectedColorIds([]);
+    } else if (mode === 'images_only') {
+      setIncludeSpecs(false);
+      setIncludeImages(true);
+      if (selectedColorIds.length === 0) {
+        if (withImages.length > 0) {
+          setSelectedColorIds(withImages.map((c) => c.id));
+        } else if (colors.length > 0) {
+          setSelectedColorIds(colors.map((c) => c.id));
+        }
+      }
+    } else {
+      setIncludeSpecs(true);
+      setIncludeImages(true);
+      if (selectedColorIds.length === 0) {
+        if (withImages.length > 0) {
+          setSelectedColorIds(withImages.map((c) => c.id));
+        } else if (colors.length > 0) {
+          setSelectedColorIds(colors.map((c) => c.id));
+        }
+      }
+    }
+  };
+
   // Handle Master Include Images checkbox toggle
   const handleToggleIncludeImages = (checked) => {
     setIncludeImages(checked);
     if (!checked) {
       setSelectedColorIds([]);
+      setIncludeSpecs(true);
+      setPdfMode('specs_only');
     } else {
+      setPdfMode(includeSpecs ? 'both' : 'images_only');
       const colors = vehicleDetails?.colors || [];
       const withImages = colors.filter((c) => c.image_count > 0);
       if (withImages.length > 0) {
@@ -215,11 +257,15 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
         ? prev.filter((id) => id !== colorId)
         : [...prev, colorId];
 
-      // When all images are disabled, automatically uncheck "Include Images" checkbox
+      // When all images are disabled in 'both' mode, switch to specs_only
       if (next.length === 0) {
-        setIncludeImages(false);
+        if (includeSpecs) {
+          setIncludeImages(false);
+          setPdfMode('specs_only');
+        }
       } else {
         setIncludeImages(true);
+        setPdfMode(includeSpecs ? 'both' : 'images_only');
       }
 
       return next;
@@ -233,18 +279,34 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
     setSelectedColorIds(allIds);
     if (allIds.length > 0) {
       setIncludeImages(true);
+      setPdfMode(includeSpecs ? 'both' : 'images_only');
     }
   };
 
-  // Disable all color images (automatic uncheck includeImages)
+  // Disable all color images (switches to Specs Only if specs are enabled)
   const handleDisableAllColors = () => {
     setSelectedColorIds([]);
-    setIncludeImages(false);
+    if (includeSpecs) {
+      setIncludeImages(false);
+      setPdfMode('specs_only');
+    }
   };
 
   // Trigger PDF Generation
   const handleGeneratePdf = async () => {
     if (!currentVehicleId) return;
+
+    const hasImagesToInclude = Boolean(includeImages && selectedColorIds.length > 0);
+    if (!includeSpecs && !hasImagesToInclude) {
+      if (showToast) {
+        showToast({
+          type: 'warning',
+          title: 'Select Images',
+          message: 'Please select at least one colour with images for Images Only PDF.',
+        });
+      }
+      return;
+    }
 
     let progressTimer = null;
     let messageTimer = null;
@@ -268,11 +330,11 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
         setMagicMessageIndex((prev) => (prev + 1) % magicMessages.length);
       }, 1600);
 
-      const hasImagesToInclude = Boolean(includeImages && selectedColorIds.length > 0);
       const payload = {
         vehicleId: currentVehicleId,
         carName: carName.trim(),
         carDescription: carDescription.trim(),
+        includeSpecs: Boolean(includeSpecs),
         includeImages: hasImagesToInclude,
         includeLogo: includeLogo,
         imagesPerRow: imagesPerRow,
@@ -519,6 +581,81 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left / Middle: PDF Customization Panel */}
           <div className="lg:col-span-8 space-y-6">
+            {/* PDF Output Mode Selector (Both | Specs Only | Images Only) */}
+            <div className="glass-panel rounded-2xl p-5 shadow-xl border border-slate-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-800/80">
+                <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
+                  <FileText size={14} className="text-emerald-400" />
+                  PDF Content Mode
+                </h3>
+                <span className="text-[11px] text-slate-400">
+                  Choose whether to include Specifications, Images, or Both
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleSelectPdfMode('both')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    pdfMode === 'both'
+                      ? 'bg-emerald-500/15 border-emerald-500/50 ring-1 ring-emerald-500/30 shadow-sm'
+                      : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className={`text-xs font-bold ${pdfMode === 'both' ? 'text-emerald-300' : 'text-slate-200'}`}>
+                      Specs + Images
+                    </span>
+                    <Layers size={14} className={pdfMode === 'both' ? 'text-emerald-400' : 'text-slate-500'} />
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Full spec sheet followed by dedicated colour image pages
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectPdfMode('specs_only')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    pdfMode === 'specs_only'
+                      ? 'bg-teal-500/15 border-teal-500/50 ring-1 ring-teal-500/30 shadow-sm'
+                      : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className={`text-xs font-bold ${pdfMode === 'specs_only' ? 'text-teal-300' : 'text-slate-200'}`}>
+                      Specs Only
+                    </span>
+                    <FileText size={14} className={pdfMode === 'specs_only' ? 'text-teal-400' : 'text-slate-500'} />
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Only technical &amp; feature specifications (no images)
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectPdfMode('images_only')}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    pdfMode === 'images_only'
+                      ? 'bg-amber-500/15 border-amber-500/50 ring-1 ring-amber-500/30 shadow-sm'
+                      : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className={`text-xs font-bold ${pdfMode === 'images_only' ? 'text-amber-300' : 'text-slate-200'}`}>
+                      Images Only
+                    </span>
+                    <Image size={14} className={pdfMode === 'images_only' ? 'text-amber-400' : 'text-slate-500'} />
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Only selected vehicle colour photo pages (no spec tables)
+                  </p>
+                </button>
+              </div>
+            </div>
+
             {/* Header Content Customization */}
             <div className="glass-panel rounded-2xl p-6 shadow-xl border border-slate-800 space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800/80">
@@ -657,7 +794,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                 </div>
               </div>
 
-              {/* Image Grid Layout Selector (Admin Control: 3 or 6 per row) */}
+              {/* Image Grid Layout Selector */}
               {includeImages && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/80 shadow-xs dark:shadow-inner">
                   <div className="flex items-center gap-2.5">
@@ -669,7 +806,9 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                         Full-Page Photo Showcase (1 Image Per Page)
                       </span>
                       <span className="text-[11px] text-slate-600 dark:text-slate-400">
-                        Specification tables appear on page 1–2, followed by each vehicle render presented on its own dedicated full page.
+                        {includeSpecs
+                          ? 'Specification tables appear first, followed by each vehicle render presented on its own dedicated full page.'
+                          : 'Images Only mode: each selected vehicle render is exported on its own dedicated full page with no spec tables.'}
                       </span>
                     </div>
                   </div>
@@ -678,6 +817,13 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                     <span className="w-2 h-2 rounded-full bg-teal-600 dark:bg-teal-400 animate-pulse"></span>
                     <span>1 Image / Dedicated Page</span>
                   </div>
+                </div>
+              )}
+
+              {!includeSpecs && selectedColorIds.length === 0 && (
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 flex items-center gap-2">
+                  <AlertCircle size={15} className="shrink-0 text-amber-400" />
+                  <span>Select at least one colour with images below to generate an Images Only PDF.</span>
                 </div>
               )}
 
@@ -792,6 +938,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
             </div>
 
             {/* Specifications Included Overview */}
+            {includeSpecs && (
             <div className="glass-panel rounded-2xl p-6 shadow-xl border border-slate-800 space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-800/80">
                 <h3 className="text-xs font-bold text-slate-200 uppercase tracking-wider flex items-center gap-2">
@@ -827,6 +974,7 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                 </div>
               </div>
             </div>
+            )}
           </div>
 
           {/* Right Column: Generation Action Card & Last Output */}
@@ -847,11 +995,27 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                   <span className="font-mono text-white">{selectedVehicleObj.model_year}</span>
                 </div>
                 <div className="flex justify-between">
+                  <span className="text-slate-400">Output Mode:</span>
+                  <span className="font-semibold text-emerald-400">
+                    {pdfMode === 'images_only'
+                      ? 'Images Only'
+                      : pdfMode === 'specs_only'
+                      ? 'Specs Only'
+                      : 'Specs + Images'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Specifications:</span>
+                  <span className={`font-semibold ${includeSpecs ? 'text-emerald-400' : 'text-slate-400'}`}>
+                    {includeSpecs ? `Included (${specStats.total || 0})` : 'Excluded'}
+                  </span>
+                </div>
+                <div className="flex justify-between">
                   <span className="text-slate-400">Images Included:</span>
                   <span className={`font-semibold ${includeImages && selectedColorIds.length > 0 ? 'text-teal-400' : 'text-slate-400'}`}>
                     {includeImages && selectedColorIds.length > 0
                       ? `Yes (${selectedColorIds.length} ${selectedColorIds.length === 1 ? 'Colour' : 'Colours'})`
-                      : 'No (Spec Sheet Only)'}
+                      : 'No'}
                   </span>
                 </div>
                 {includeImages && selectedColorIds.length > 0 && (
@@ -862,18 +1026,20 @@ export default function PdfGenerator({ selectedVehicle, showToast, onNavigate, i
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Branding:</span>
-                  <span className={`font-semibold ${includeLogo ? 'text-emerald-400' : 'text-slate-400'}`}>
-                    {includeLogo ? 'With Moto Spec Logo' : 'Without Logo (Unbranded)'}
-                  </span>
-                </div>
+                {includeSpecs && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">Branding:</span>
+                    <span className={`font-semibold ${includeLogo ? 'text-emerald-400' : 'text-slate-400'}`}>
+                      {includeLogo ? 'With Moto Spec Logo' : 'Without Logo (Unbranded)'}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Generate PDF Button */}
               <button
                 onClick={handleGeneratePdf}
-                disabled={generating || !currentVehicleId}
+                disabled={generating || !currentVehicleId || (!includeSpecs && (!includeImages || selectedColorIds.length === 0))}
                 className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 !text-white font-bold text-xs transition-all shadow-lg shadow-teal-900/30 flex items-center justify-center gap-2 active:scale-98 disabled:opacity-50"
                 style={{ color: '#ffffff' }}
               >

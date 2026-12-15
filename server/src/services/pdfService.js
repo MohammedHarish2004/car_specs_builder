@@ -215,6 +215,7 @@ export async function generateVehicleSpecPdf({
   vehicleId,
   carName,
   carDescription,
+  includeSpecs = true,
   includeImages = true,
   includeLogo = true,
   selectedColorId = null,
@@ -370,13 +371,19 @@ export async function generateVehicleSpecPdf({
   // 4. Logo Base64 (Only if includeLogo is true)
   const logoDataUrl = includeLogo ? getCompanyLogoBase64() : null;
 
+  const hasImages = Boolean(includeImages && encodedImages.length > 0);
+  if (!includeSpecs && !hasImages) {
+    throw new Error('No specifications or images selected to generate PDF.');
+  }
+
   // 5. Generate HTML
   const htmlContent = buildSpecSheetHtml({
     vehicle,
     categorizedSpecs,
     images: encodedImages,
     logoDataUrl,
-    includeImages: includeImages && encodedImages.length > 0,
+    includeSpecs: Boolean(includeSpecs),
+    includeImages: hasImages,
     includeLogo,
   });
 
@@ -462,12 +469,19 @@ export async function generateVehicleSpecPdf({
       printBackground: true,
       preferCSSPageSize: true,
       displayHeaderFooter: false,
-      margin: {
-        top: '12mm',
-        right: '14mm',
-        bottom: '15mm',
-        left: '14mm',
-      },
+      margin: includeSpecs
+        ? {
+            top: '12mm',
+            right: '14mm',
+            bottom: '15mm',
+            left: '14mm',
+          }
+        : {
+            top: '0mm',
+            right: '0mm',
+            bottom: '0mm',
+            left: '0mm',
+          },
     });
 
     let pdfBuffer = Buffer.from(pdfUint8Array);
@@ -578,6 +592,7 @@ export function buildSpecSheetHtml({
   categorizedSpecs,
   images,
   logoDataUrl,
+  includeSpecs = true,
   includeImages,
   includeLogo,
 }) {
@@ -687,8 +702,8 @@ export function buildSpecSheetHtml({
   <title>${escapeHtml(carName)} - Spec Sheet</title>
   <style>
     @page {
-      size: A4 portrait;
-      margin: 12mm 14mm 15mm 14mm;
+      size: ${includeSpecs ? 'A4 portrait' : `210mm ${images?.[0]?.heightMm || 140}mm`};
+      margin: ${includeSpecs ? '12mm 14mm 15mm 14mm' : '0'};
     }
     @page specSheet {
       size: A4 portrait;
@@ -1096,14 +1111,16 @@ export function buildSpecSheetHtml({
       }
     `).join('\n') : ''}
     .dedicated-image-page {
-      page-break-before: always;
-      break-before: page;
       box-sizing: border-box;
       margin: 0;
       padding: 0;
       display: block;
       overflow: hidden;
       background: none;
+    }
+    .dedicated-image-page.with-page-break {
+      page-break-before: always;
+      break-before: page;
     }
     .standalone-vehicle-image {
       width: 100%;
@@ -1121,6 +1138,7 @@ export function buildSpecSheetHtml({
   </style>
 </head>
 <body>
+  ${includeSpecs ? `
   <div class="spec-sheet-container">
     <table class="spec-document-layout">
       <thead>
@@ -1198,11 +1216,12 @@ export function buildSpecSheetHtml({
       </tbody>
     </table>
   </div>
+  ` : ''}
 
   <!-- Dedicated Standalone Full-Page Images: ONLY IMAGE, NO TITLE, NO FOOTER, NO BACKGROUND -->
   ${includeImages && images && images.length > 0 ? `
     ${images.map((img, idx) => `
-      <div class="dedicated-image-page dedicated-image-page-${idx}">
+      <div class="dedicated-image-page dedicated-image-page-${idx} ${(includeSpecs || idx > 0) ? 'with-page-break' : ''}">
         <img 
           src="${img.dataUrl}" 
           alt="${escapeHtml(img.caption || img.color_name || 'Vehicle Photo')}" 

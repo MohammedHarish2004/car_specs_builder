@@ -118,6 +118,7 @@ router.post('/generate', async (req, res) => {
       vehicleId,
       carName,
       carDescription,
+      includeSpecs = true,
       includeImages = true,
       includeLogo = true,
       imagesPerRow = 3,
@@ -127,6 +128,10 @@ router.post('/generate', async (req, res) => {
 
     if (!vehicleId) {
       return res.status(400).json({ success: false, error: 'vehicleId is required' });
+    }
+
+    if (!includeSpecs && (!includeImages || (Array.isArray(selectedColorIds) && selectedColorIds.length === 0 && !selectedColorId))) {
+      return res.status(400).json({ success: false, error: 'Please select at least Specifications or Colour Images to generate a PDF.' });
     }
 
     const db = getDatabase();
@@ -140,7 +145,8 @@ router.post('/generate', async (req, res) => {
       vehicleId,
       carName,
       carDescription,
-      includeImages,
+      includeSpecs: Boolean(includeSpecs),
+      includeImages: Boolean(includeImages),
       includeLogo,
       imagesPerRow: imagesPerRow === 6 || Number(imagesPerRow) === 6 ? 6 : 3,
       selectedColorId,
